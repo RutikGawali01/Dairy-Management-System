@@ -1,5 +1,14 @@
 import React from 'react';
 
+export const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
+
+export function getResponsivePageSize(desktopSize = 10, mobileSize = 5): number {
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches) {
+    return mobileSize;
+  }
+  return desktopSize;
+}
+
 export function paginateItems<T>(items: T[], page: number, pageSize: number): T[] {
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
@@ -45,7 +54,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
             aria-label={`Rows per page for ${itemLabel}`}
             className="px-2 py-1 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
           >
-            {[10, 20, 50].map((size) => (
+            {[...PAGE_SIZE_OPTIONS].map((size) => (
               <option key={size} value={size}>
                 {size} / page
               </option>

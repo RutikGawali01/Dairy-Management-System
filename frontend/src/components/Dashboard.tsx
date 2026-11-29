@@ -23,7 +23,7 @@ import LanguageSelector from './LanguageSelector';
 import TableSkeleton from './TableSkeleton';
 import ReceiptModal, { type ReceiptType } from './ReceiptModal';
 import BulkImportModal from './BulkImportModal';
-import { PaginationControls, paginateItems } from './PaginationControls';
+import { PaginationControls, paginateItems, getResponsivePageSize } from './PaginationControls';
 import { exportMilkCollectionsCsv, exportFarmersCsv } from '../utils/csvExport';
 import {
   Milk,
@@ -352,16 +352,19 @@ export default function Dashboard() {
 
   // 9. TABLE PAGINATION STATES
   const [overviewMilkPage, setOverviewMilkPage] = useState(1);
+  const [overviewMilkPageSize, setOverviewMilkPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [milkPage, setMilkPage] = useState(1);
-  const [milkPageSize, setMilkPageSize] = useState(10);
+  const [milkPageSize, setMilkPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [farmersPage, setFarmersPage] = useState(1);
-  const [farmersPageSize, setFarmersPageSize] = useState(10);
+  const [farmersPageSize, setFarmersPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [salesPage, setSalesPage] = useState(1);
-  const [salesPageSize, setSalesPageSize] = useState(10);
+  const [salesPageSize, setSalesPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [dealersPage, setDealersPage] = useState(1);
+  const [dealersPageSize, setDealersPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [outOfStockPage, setOutOfStockPage] = useState(1);
+  const [outOfStockPageSize, setOutOfStockPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [advancesPage, setAdvancesPage] = useState(1);
-  const [advancesPageSize, setAdvancesPageSize] = useState(10);
+  const [advancesPageSize, setAdvancesPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [advDate, setAdvDate] = useState(new Date().toISOString().split('T')[0]);
   const [advNotes, setAdvNotes] = useState('');
 
@@ -1204,7 +1207,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200 text-gray-700">
-                        {paginateItems(todayCollections, overviewMilkPage, 10).map((c) => (
+                        {paginateItems(todayCollections, overviewMilkPage, overviewMilkPageSize).map((c) => (
                           <tr key={c.id} className={`hover:bg-gray-50 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
                             <td className="py-2.5 font-bold text-[#0052cc]">{c.customerCode}</td>
                             <td className="py-2.5 font-semibold text-[#091e42]">
@@ -1242,8 +1245,12 @@ export default function Dashboard() {
                     <PaginationControls
                       page={overviewMilkPage}
                       totalItems={todayCollections.length}
-                      pageSize={10}
+                      pageSize={overviewMilkPageSize}
                       onPageChange={setOverviewMilkPage}
+                      onPageSizeChange={(size) => {
+                        setOverviewMilkPageSize(size);
+                        setOverviewMilkPage(1);
+                      }}
                       itemLabel="entries"
                     />
                   </div>
@@ -1827,7 +1834,7 @@ export default function Dashboard() {
                         <TableSkeleton rows={3} cols={4} />
                       ) : dealers.length === 0 ? (
                         <tr><td colSpan={4} className="py-8 text-center text-gray-400">No dealers added</td></tr>
-                      ) : paginateItems(dealers, dealersPage, 10).map((d) => (
+                      ) : paginateItems(dealers, dealersPage, dealersPageSize).map((d) => (
                         <tr key={d.id} className={`hover:bg-gray-50 ${!d.isActive ? 'opacity-50' : ''}`}>
                           <td className="py-2.5 font-bold text-[#0052cc]">
                             {d.code} {!d.isActive && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded ml-1">Inactive</span>}
@@ -1848,8 +1855,12 @@ export default function Dashboard() {
                 <PaginationControls
                   page={dealersPage}
                   totalItems={dealers.length}
-                  pageSize={10}
+                  pageSize={dealersPageSize}
                   onPageChange={setDealersPage}
+                  onPageSizeChange={(size) => {
+                    setDealersPageSize(size);
+                    setDealersPage(1);
+                  }}
                   itemLabel="dealers"
                 />
               </div>
@@ -1869,7 +1880,7 @@ export default function Dashboard() {
                     <tbody className="divide-y divide-gray-200 text-gray-700">
                       {outOfStockPurchases.length === 0 ? (
                         <tr><td colSpan={3} className="py-8 text-center text-gray-400">No out-of-stock batches</td></tr>
-                      ) : paginateItems(outOfStockPurchases, outOfStockPage, 10).map((p) => (
+                      ) : paginateItems(outOfStockPurchases, outOfStockPage, outOfStockPageSize).map((p) => (
                         <tr key={p.id} className="hover:bg-gray-50 opacity-60">
                           <td className="py-2.5 font-semibold text-[#091e42]">{p.foodName}</td>
                           <td className="py-2.5 text-gray-500">{p.dealer?.name ?? '—'}</td>
@@ -1882,8 +1893,12 @@ export default function Dashboard() {
                 <PaginationControls
                   page={outOfStockPage}
                   totalItems={outOfStockPurchases.length}
-                  pageSize={10}
+                  pageSize={outOfStockPageSize}
                   onPageChange={setOutOfStockPage}
+                  onPageSizeChange={(size) => {
+                    setOutOfStockPageSize(size);
+                    setOutOfStockPage(1);
+                  }}
                   itemLabel="batches"
                 />
               </div>

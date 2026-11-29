@@ -15,13 +15,13 @@ import { QUERY_KEYS } from '../../../queries/keys';
 import { billingApi } from '../billing.api';
 import { useBillingStore, useBillingSettlementStore } from '../../../store';
 import type { BillingFarmerItem } from '../billing.types';
-
-const PAGE_LIMIT = 20;
+import { PAGE_SIZE_OPTIONS, getResponsivePageSize } from '../../../components/PaginationControls';
 
 export const FarmerSelector: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => getResponsivePageSize(20, 5));
 
   const selectedFarmer = useBillingStore((state) => state.selectedFarmer);
   const setLegacySelectedFarmer = useBillingStore((state) => state.setSelectedFarmer);
@@ -44,13 +44,13 @@ export const FarmerSelector: React.FC = () => {
     queryKey: QUERY_KEYS.billing.farmers({
       search: debouncedSearch || undefined,
       page,
-      limit: PAGE_LIMIT,
+      limit: pageSize,
     }),
     queryFn: () =>
       billingApi.getFarmers({
         search: debouncedSearch || undefined,
         page,
-        limit: PAGE_LIMIT,
+        limit: pageSize,
       }),
   });
 
@@ -221,10 +221,27 @@ export const FarmerSelector: React.FC = () => {
 
           {/* Server-Side Pagination Bar */}
           {pagination && (
-            <div className="px-3.5 py-2.5 border-t border-gray-200 bg-gray-50/70 flex items-center justify-between text-xs text-gray-600">
-              <span>
-                Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.total} farmers)
-              </span>
+            <div className="px-3.5 py-2.5 border-t border-gray-200 bg-gray-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+              <div className="flex items-center gap-2">
+                <span>
+                  Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.total} farmers)
+                </span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Rows per page for billing farmers"
+                  className="px-2 py-0.5 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
+                >
+                  {[...PAGE_SIZE_OPTIONS].map((size) => (
+                    <option key={size} value={size}>
+                      {size} / page
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"

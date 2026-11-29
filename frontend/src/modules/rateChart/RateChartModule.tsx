@@ -10,6 +10,7 @@ import { useRateChartsQuery, useRateChartMutations } from './rateChart.queries';
 import { rateChartApi } from './rateChart.api';
 import { RateChartTable } from './components/RateChartTable';
 import { CreateRateChartModal } from './components/CreateRateChartModal';
+import { PAGE_SIZE_OPTIONS, getResponsivePageSize } from '../../components/PaginationControls';
 import { ExcelMatrixImportModal } from './components/ExcelMatrixImportModal';
 import { ActivationConflictModal } from './components/ActivationConflictModal';
 import { RatePreviewModal } from './components/RatePreviewModal';
@@ -25,6 +26,7 @@ import type {
 export const RateChartModule: React.FC = () => {
   // Query Filter States
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMilkType, setFilterMilkType] = useState<MilkType | ''>('');
   const [filterMethod, setFilterMethod] = useState<RateCalculationMethod | ''>('');
@@ -55,7 +57,7 @@ export const RateChartModule: React.FC = () => {
   // Queries & Mutations
   const { data, isLoading, isError, error: queryError, refetch } = useRateChartsQuery({
     page,
-    limit: 10,
+    limit: pageSize,
     search: searchTerm || undefined,
     milkType: filterMilkType || undefined,
     method: filterMethod || undefined,
@@ -298,11 +300,28 @@ export const RateChartModule: React.FC = () => {
         />
 
         {/* Pagination Bar */}
-        {data?.pagination && data.pagination.totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600 bg-gray-50/70">
-            <span>
-              Page <strong>{data.pagination.page}</strong> of <strong>{data.pagination.totalPages}</strong> ({data.pagination.total} charts)
-            </span>
+        {data?.pagination && (
+          <div className="px-4 py-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 bg-gray-50/70">
+            <div className="flex items-center gap-3">
+              <span>
+                Page <strong>{data.pagination.page}</strong> of <strong>{data.pagination.totalPages}</strong> ({data.pagination.total} charts)
+              </span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                aria-label="Rows per page for rate charts"
+                className="px-2 py-1 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
+              >
+                {[...PAGE_SIZE_OPTIONS].map((size) => (
+                  <option key={size} value={size}>
+                    {size} / page
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="flex gap-2">
               <button
                 disabled={page <= 1}

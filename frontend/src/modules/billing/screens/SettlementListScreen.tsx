@@ -14,6 +14,7 @@ import {
 import { QUERY_KEYS } from '../../../queries/keys';
 import { billingApi } from '../billing.api';
 import { useBillingSettlementStore } from '../../../store';
+import { PAGE_SIZE_OPTIONS } from '../../../components/PaginationControls';
 import type { SettlementStatus } from '../billing.types';
 
 interface SettlementListScreenProps {
@@ -297,12 +298,26 @@ export const SettlementListScreen: React.FC<SettlementListScreenProps> = ({
               </table>
             </div>
 
-            {pagination && pagination.totalPages > 1 && (
-              <div className="px-4 py-3 border-t border-gray-200 bg-slate-50/70 flex items-center justify-between text-xs text-gray-600">
-                <span>
-                  Page <strong>{pagination.page}</strong> of{' '}
-                  <strong>{pagination.totalPages}</strong> ({pagination.total} total)
-                </span>
+            {pagination && (
+              <div className="px-4 py-3 border-t border-gray-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
+                <div className="flex items-center gap-3">
+                  <span>
+                    Page <strong>{pagination.page}</strong> of{' '}
+                    <strong>{pagination.totalPages}</strong> ({pagination.total} total)
+                  </span>
+                  <select
+                    value={filters.limit ?? 20}
+                    onChange={(e) => setFilters({ limit: Number(e.target.value), page: 1 })}
+                    aria-label="Rows per page for settlements"
+                    className="px-2 py-1 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
+                  >
+                    {[...PAGE_SIZE_OPTIONS].map((size) => (
+                      <option key={size} value={size}>
+                        {size} / page
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

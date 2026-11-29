@@ -3,6 +3,7 @@ import { billingApi } from '../../modules/billing/billing.api';
 import { queryClient } from '../../lib/queryClient';
 import { QUERY_KEYS } from '../../queries/keys';
 import type { BillingSettlementState } from './billing.types';
+import { getResponsivePageSize } from '../../components/PaginationControls';
 
 const initialState = {
   selectedCycle: null,
@@ -19,7 +20,7 @@ const initialState = {
   error: null,
   settlementList: [],
   settlementPagination: null,
-  settlementFilters: { page: 1, limit: 20 },
+  settlementFilters: { page: 1, limit: getResponsivePageSize(20, 5) },
   selectedSettlementId: null,
   settlementDetail: null,
   isSettlementListLoading: false,
