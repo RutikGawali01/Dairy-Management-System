@@ -24,6 +24,7 @@ import TableSkeleton from './TableSkeleton';
 import ReceiptModal, { type ReceiptType } from './ReceiptModal';
 import BulkImportModal from './BulkImportModal';
 import { exportMilkCollectionsCsv, exportFarmersCsv } from '../utils/csvExport';
+import { DEFAULT_SHIFT_TIMINGS, resolveAutoShift, formatTime12h } from '../utils/shiftTime';
 import {
   Milk,
   Users,
@@ -51,6 +52,8 @@ import {
   Download,
   Calculator,
   FileText,
+  Clock,
+  Lock,
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -268,7 +271,10 @@ export default function Dashboard() {
   const [milkQty, setMilkQty] = useState('');
   const [milkFat, setMilkFat] = useState('');
   const [milkSnf, setMilkSnf] = useState('');
-  const [milkShift, setMilkShift] = useState<'MORNING' | 'EVENING'>('MORNING');
+  const [currentClock, setCurrentClock] = useState(() => new Date());
+  const activeAdminConfig = profile || user;
+  const autoShiftInfo = resolveAutoShift(activeAdminConfig, currentClock);
+  const milkShift = autoShiftInfo.shift;
   const [milkSuccessMsg, setMilkSuccessMsg] = useState('');
   const [milkErrorMsg, setMilkErrorMsg] = useState('');
   const [milkStartDate, setMilkStartDate] = useState(new Date().toISOString().split('T')[0]);
@@ -302,10 +308,20 @@ export default function Dashboard() {
   const [profCollectionType, setProfCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>(user?.collectionType || 'FAT_SNF_BASED');
   const [profMilkType, setProfMilkType] = useState<'COW' | 'BUFFALO' | 'MIX'>(user?.milkType || 'COW');
   const [profCollectionShift, setProfCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>(user?.collectionShift || 'BOTH');
+  const [profMorningShiftStart, setProfMorningShiftStart] = useState(user?.morningShiftStart || DEFAULT_SHIFT_TIMINGS.morningShiftStart);
+  const [profMorningShiftEnd, setProfMorningShiftEnd] = useState(user?.morningShiftEnd || DEFAULT_SHIFT_TIMINGS.morningShiftEnd);
+  const [profEveningShiftStart, setProfEveningShiftStart] = useState(user?.eveningShiftStart || DEFAULT_SHIFT_TIMINGS.eveningShiftStart);
+  const [profEveningShiftEnd, setProfEveningShiftEnd] = useState(user?.eveningShiftEnd || DEFAULT_SHIFT_TIMINGS.eveningShiftEnd);
   const [profPaymentPeriod, setProfPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'>(user?.paymentPeriod || 'WEEKLY');
   const [profGstin, setProfGstin] = useState(user?.gstin || '');
   const [profileSuccessMsg, setProfileSuccessMsg] = useState('');
   const [profileFormError, setProfileFormError] = useState('');
+
+  // Keep currentClock updated so shift auto-selection reacts when crossing shift boundaries
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentClock(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Sync profile form when profile/user loads or changes
   useEffect(() => {
@@ -321,6 +337,10 @@ export default function Dashboard() {
       if (src.collectionType) setProfCollectionType(src.collectionType);
       if (src.milkType) setProfMilkType(src.milkType);
       if (src.collectionShift) setProfCollectionShift(src.collectionShift);
+      if (src.morningShiftStart) setProfMorningShiftStart(src.morningShiftStart);
+      if (src.morningShiftEnd) setProfMorningShiftEnd(src.morningShiftEnd);
+      if (src.eveningShiftStart) setProfEveningShiftStart(src.eveningShiftStart);
+      if (src.eveningShiftEnd) setProfEveningShiftEnd(src.eveningShiftEnd);
       if (src.paymentPeriod) setProfPaymentPeriod(src.paymentPeriod);
       if ((src as any).gstin) setProfGstin((src as any).gstin);
     }
@@ -866,6 +886,10 @@ export default function Dashboard() {
       collectionType: profCollectionType,
       milkType: profMilkType,
       collectionShift: profCollectionShift,
+      morningShiftStart: profMorningShiftStart,
+      morningShiftEnd: profMorningShiftEnd,
+      eveningShiftStart: profEveningShiftStart,
+      eveningShiftEnd: profEveningShiftEnd,
       paymentPeriod: profPaymentPeriod,
       gstin: profGstin.trim() || undefined,
     });
@@ -1305,17 +1329,38 @@ export default function Dashboard() {
               <form onSubmit={handleMilkEntrySubmit} className="space-y-4">
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'shift')}</label>
-                  <div className="flex gap-2 mt-1">
-                    <button type="button" onClick={() => setMilkShift('MORNING')}
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white' : 'bg-gray-100 text-gray-600'}`}>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'shift')}</label>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0052cc] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
+                      <Lock className="w-2.5 h-2.5" />
+                      Auto ({formatTime12h(autoShiftInfo.windowStart)} – {formatTime12h(autoShiftInfo.windowEnd)})
+                    </span>
+                  </div>
+                  <div className="flex gap-2 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                    >
+                      {milkShift === 'MORNING' && <Lock className="w-3 h-3" />}
                       {t('dashboard', 'morning')}
                     </button>
-                    <button type="button" onClick={() => setMilkShift('EVENING')}
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white' : 'bg-gray-100 text-gray-600'}`}>
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                    >
+                      {milkShift === 'EVENING' && <Lock className="w-3 h-3" />}
                       {t('dashboard', 'evening')}
                     </button>
                   </div>
+                  {!autoShiftInfo.isWithinWindow && (
+                    <p className="text-[10px] text-amber-600 font-medium mt-1">
+                      Current time is outside configured shift hours; defaulted to {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}.
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -2307,6 +2352,61 @@ export default function Dashboard() {
                       <option value="MONTHLY">Monthly Cycle (30 Days)</option>
                       <option value="DAILY">Daily Settlement</option>
                     </select>
+                  </div>
+                </div>
+
+                {/* Shift Timings Configuration */}
+                <div className="pt-4 border-t border-gray-100 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#0052cc]" />
+                      <h4 className="text-xs font-bold text-[#091e42] uppercase tracking-wider">Shift Timings (Auto-Selection)</h4>
+                    </div>
+                    <span className="text-[11px] text-gray-500">
+                      Milk collection shift is automatically selected from these hours and locked from manual edits.
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600">Morning Shift Start</label>
+                      <input
+                        type="time"
+                        value={profMorningShiftStart}
+                        onChange={(e) => setProfMorningShiftStart(e.target.value)}
+                        required
+                        className="mt-1 w-full light-input rounded-lg text-xs py-2 px-3"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600">Morning Shift End</label>
+                      <input
+                        type="time"
+                        value={profMorningShiftEnd}
+                        onChange={(e) => setProfMorningShiftEnd(e.target.value)}
+                        required
+                        className="mt-1 w-full light-input rounded-lg text-xs py-2 px-3"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600">Evening Shift Start</label>
+                      <input
+                        type="time"
+                        value={profEveningShiftStart}
+                        onChange={(e) => setProfEveningShiftStart(e.target.value)}
+                        required
+                        className="mt-1 w-full light-input rounded-lg text-xs py-2 px-3"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600">Evening Shift End</label>
+                      <input
+                        type="time"
+                        value={profEveningShiftEnd}
+                        onChange={(e) => setProfEveningShiftEnd(e.target.value)}
+                        required
+                        className="mt-1 w-full light-input rounded-lg text-xs py-2 px-3"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

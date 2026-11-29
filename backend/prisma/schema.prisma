@@ -49,6 +49,11 @@ model Admin {
 
   collectionShift CollectionShift
 
+  morningShiftStart String @default("06:00")
+  morningShiftEnd   String @default("12:00")
+  eveningShiftStart String @default("16:00")
+  eveningShiftEnd   String @default("21:00")
+
   paymentPeriod PaymentPeriod
 
   /**
