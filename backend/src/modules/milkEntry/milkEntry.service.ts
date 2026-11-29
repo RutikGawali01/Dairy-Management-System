@@ -21,6 +21,7 @@ import {
   formatIstDate,
 } from "../rateChart/utils/dateUtils.js";
 import { MilkEntryAuditService } from "./services/milkEntryAudit.service.js";
+import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
  * ========================================
@@ -39,7 +40,8 @@ const TODAY_ENTRIES_CACHE_TTL =
 
 const getTodayMilkEntries =
   async (
-    adminId: string
+    adminId: string,
+    pagination?: PaginationQuery
   ) => {
 
     /**
@@ -79,7 +81,12 @@ const getTodayMilkEntries =
         }
       );
 
-      return cachedEntries;
+      return pagination?.isPaginated
+        ? {
+            entries: cachedEntries.slice(pagination.skip, pagination.skip + pagination.limit!),
+            pagination: buildPaginationMeta(cachedEntries.length, pagination.page!, pagination.limit!),
+          }
+        : cachedEntries;
     }
 
     logger.info(
@@ -143,7 +150,12 @@ const getTodayMilkEntries =
       }
     );
 
-    return entries;
+    return pagination?.isPaginated
+      ? {
+          entries: entries.slice(pagination.skip, pagination.skip + pagination.limit!),
+          pagination: buildPaginationMeta(entries.length, pagination.page!, pagination.limit!),
+        }
+      : entries;
   };
 
 /**

@@ -5,6 +5,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
  * =====================================================
@@ -194,34 +195,37 @@ export const updateFoodDealer =
  */
 
 export const getAllFoodDealers =
-    async (adminId: string) => {
+    async (adminId: string, pagination?: PaginationQuery) => {
+        const isPaginated = pagination?.isPaginated ?? false;
+        const where = { adminId };
 
-        return prisma.foodDealer.findMany({
-            where: {
-                adminId,
-            },
+        const [dealers, total] = await Promise.all([
+            prisma.foodDealer.findMany({
+                where,
+                orderBy: {
+                    createdAt: "desc",
+                },
+                select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                    phone: true,
+                    address: true,
+                    isActive: true,
+                    createdAt: true,
+                    updatedAt: true,
+                },
+                ...(isPaginated ? { skip: pagination!.skip, take: pagination!.limit } : {}),
+            }),
+            isPaginated ? prisma.foodDealer.count({ where }) : Promise.resolve(0),
+        ]);
 
-            orderBy: {
-                createdAt:
-                    "desc",
-            },
+        if (isPaginated) {
+            return {
+                dealers,
+                pagination: buildPaginationMeta(total, pagination!.page!, pagination!.limit!),
+            };
+        }
 
-            select: {
-                id: true,
-
-                code: true,
-
-                name: true,
-
-                phone: true,
-
-                address: true,
-
-                isActive: true,
-
-                createdAt: true,
-
-                updatedAt: true,
-            },
-        });
+        return dealers;
     };

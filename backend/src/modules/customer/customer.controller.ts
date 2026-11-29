@@ -3,6 +3,7 @@ from "../../utils/asyncHandler.js";
 
 import ApiResponse
 from "../../utils/ApiResponse.js";
+import { parsePaginationQuery } from "../../utils/pagination.js";
 
 import * as customerService
 from "./customer.service.js";
@@ -44,10 +45,11 @@ export const addCustomer =
 export const getCustomers =
     asyncHandler(
         async (req, res) => {
-
+            const pagination = parsePaginationQuery(req.query as Record<string, unknown>);
             const result =
                 await customerService.getCustomers(
-                    req.user.id
+                    req.user.id,
+                    pagination
                 );
 
             return res.status(200).json(

@@ -6,6 +6,7 @@ from "../../utils/asyncHandler.js";
 
 import ApiResponse
 from "../../utils/ApiResponse.js";
+import { parsePaginationQuery } from "../../utils/pagination.js";
 
 import {
     createFoodDealer,
@@ -103,10 +104,12 @@ export const getDealers =
 
             const adminId =
                 req.user.id;
+            const pagination = parsePaginationQuery(req.query as Record<string, unknown>);
 
             const dealers =
                 await getAllFoodDealers(
-                    adminId
+                    adminId,
+                    pagination
                 );
 
             return res.status(200).json(

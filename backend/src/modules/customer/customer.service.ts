@@ -1,5 +1,6 @@
 import { prisma } from "../../db/index.js";
 import ApiError from "../../utils/ApiError.js";
+import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
  * =====================================================
@@ -62,16 +63,19 @@ export const addCustomer = async (data: any) => {
  * =====================================================
  */
 
-export const getCustomers = async (adminId: string) => {
-  const [customers, advanceAggs] = await Promise.all([
+export const getCustomers = async (adminId: string, pagination?: PaginationQuery) => {
+  const isPaginated = pagination?.isPaginated ?? false;
+  const where = { adminId };
+
+  const [customers, total, advanceAggs] = await Promise.all([
     prisma.customer.findMany({
-      where: {
-        adminId,
-      },
+      where,
       orderBy: {
         createdAt: "desc",
       },
+      ...(isPaginated ? { skip: pagination!.skip, take: pagination!.limit } : {}),
     }),
+    isPaginated ? prisma.customer.count({ where }) : Promise.resolve(0),
     prisma.advance.groupBy({
       by: ["customerId"],
       where: {
@@ -90,10 +94,19 @@ export const getCustomers = async (adminId: string) => {
     advanceMap.set(row.customerId, Number(row._sum.pendingAmount ?? 0));
   }
 
-  return customers.map((customer) => ({
+  const mapped = customers.map((customer) => ({
     ...customer,
     advanceBalance: advanceMap.get(customer.id) ?? 0,
   }));
+
+  if (isPaginated) {
+    return {
+      customers: mapped,
+      pagination: buildPaginationMeta(total, pagination!.page!, pagination!.limit!),
+    };
+  }
+
+  return mapped;
 };
 
 export const getCustomerById = async (id: string, adminId: string) => {

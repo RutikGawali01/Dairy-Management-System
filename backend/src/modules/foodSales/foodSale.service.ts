@@ -4,6 +4,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
  * =====================================================
@@ -197,37 +198,42 @@ export const createFoodSale =
  */
 
 export const getAllFoodSales =
-    async (adminId: string) => {
+    async (adminId: string, pagination?: PaginationQuery) => {
+        const isPaginated = pagination?.isPaginated ?? false;
+        const where = { adminId };
 
-        return prisma.foodSale.findMany({
-            where: {
-                adminId,
-            },
-
-            include: {
-
-                customer: {
-                    select: {
-                        code:
-                            true,
-
-                        name: true,
+        const [sales, total] = await Promise.all([
+            prisma.foodSale.findMany({
+                where,
+                include: {
+                    customer: {
+                        select: {
+                            code: true,
+                            name: true,
+                        },
+                    },
+                    foodPurchase: {
+                        select: {
+                            foodName: true,
+                        },
                     },
                 },
-
-                foodPurchase: {
-                    select: {
-                        foodName:
-                            true,
-                    },
+                orderBy: {
+                    createdAt: "desc",
                 },
-            },
+                ...(isPaginated ? { skip: pagination!.skip, take: pagination!.limit } : {}),
+            }),
+            isPaginated ? prisma.foodSale.count({ where }) : Promise.resolve(0),
+        ]);
 
-            orderBy: {
-                createdAt:
-                    "desc",
-            },
-        });
+        if (isPaginated) {
+            return {
+                sales,
+                pagination: buildPaginationMeta(total, pagination!.page!, pagination!.limit!),
+            };
+        }
+
+        return sales;
     };
 
 /**

@@ -23,6 +23,7 @@ import LanguageSelector from './LanguageSelector';
 import TableSkeleton from './TableSkeleton';
 import ReceiptModal, { type ReceiptType } from './ReceiptModal';
 import BulkImportModal from './BulkImportModal';
+import { PaginationControls, paginateItems } from './PaginationControls';
 import { exportMilkCollectionsCsv, exportFarmersCsv } from '../utils/csvExport';
 import {
   Milk,
@@ -348,6 +349,19 @@ export default function Dashboard() {
   const [advStatusFilter, setAdvStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PARTIALLY_RECOVERED' | 'CLOSED'>('ALL');
   const [advCustomerId, setAdvCustomerId] = useState('');
   const [advAmount, setAdvAmount] = useState('');
+
+  // 9. TABLE PAGINATION STATES
+  const [overviewMilkPage, setOverviewMilkPage] = useState(1);
+  const [milkPage, setMilkPage] = useState(1);
+  const [milkPageSize, setMilkPageSize] = useState(10);
+  const [farmersPage, setFarmersPage] = useState(1);
+  const [farmersPageSize, setFarmersPageSize] = useState(10);
+  const [salesPage, setSalesPage] = useState(1);
+  const [salesPageSize, setSalesPageSize] = useState(10);
+  const [dealersPage, setDealersPage] = useState(1);
+  const [outOfStockPage, setOutOfStockPage] = useState(1);
+  const [advancesPage, setAdvancesPage] = useState(1);
+  const [advancesPageSize, setAdvancesPageSize] = useState(10);
   const [advDate, setAdvDate] = useState(new Date().toISOString().split('T')[0]);
   const [advNotes, setAdvNotes] = useState('');
 
@@ -1190,7 +1204,7 @@ export default function Dashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-200 text-gray-700">
-                        {todayCollections.map((c) => (
+                        {paginateItems(todayCollections, overviewMilkPage, 10).map((c) => (
                           <tr key={c.id} className={`hover:bg-gray-50 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
                             <td className="py-2.5 font-bold text-[#0052cc]">{c.customerCode}</td>
                             <td className="py-2.5 font-semibold text-[#091e42]">
@@ -1225,6 +1239,13 @@ export default function Dashboard() {
                         ))}
                       </tbody>
                     </table>
+                    <PaginationControls
+                      page={overviewMilkPage}
+                      totalItems={todayCollections.length}
+                      pageSize={10}
+                      onPageChange={setOverviewMilkPage}
+                      itemLabel="entries"
+                    />
                   </div>
                 )}
               </div>
@@ -1482,7 +1503,7 @@ export default function Dashboard() {
                       <tr>
                         <td colSpan={8} className="py-8 text-center text-gray-400">{t('dashboard', 'noEntriesToday')}</td>
                       </tr>
-                    ) : displayCollections.map((c) => (
+                    ) : paginateItems(displayCollections, milkPage, milkPageSize).map((c) => (
                       <tr key={c.id} className={`hover:bg-gray-50 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
                         <td className="py-2.5 font-bold text-[#0052cc]">{c.customerCode}</td>
                         <td className="py-2.5 font-semibold text-[#091e42]">
@@ -1535,6 +1556,17 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
+              <PaginationControls
+                page={milkPage}
+                totalItems={displayCollections.length}
+                pageSize={milkPageSize}
+                onPageChange={setMilkPage}
+                onPageSizeChange={(size) => {
+                  setMilkPageSize(size);
+                  setMilkPage(1);
+                }}
+                itemLabel="collections"
+              />
             </div>
 
           </div>
@@ -1604,7 +1636,7 @@ export default function Dashboard() {
                           {searchQuery ? t('customer', 'noSearchResults') : t('customer', 'emptyState')}
                         </td>
                       </tr>
-                    ) : filteredFarmers.map((f) => {
+                    ) : paginateItems(filteredFarmers, farmersPage, farmersPageSize).map((f) => {
                       const isFarmerActive = f.isActive !== false;
                       return (
                         <tr key={f.id} className={`hover:bg-gray-50 ${!isFarmerActive ? 'opacity-50' : ''}`}>
@@ -1630,6 +1662,17 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
+              <PaginationControls
+                page={farmersPage}
+                totalItems={filteredFarmers.length}
+                pageSize={farmersPageSize}
+                onPageChange={setFarmersPage}
+                onPageSizeChange={(size) => {
+                  setFarmersPageSize(size);
+                  setFarmersPage(1);
+                }}
+                itemLabel="farmers"
+              />
             </div>
           </div>
         )}
@@ -1720,7 +1763,7 @@ export default function Dashboard() {
                       <TableSkeleton rows={4} cols={7} />
                     ) : sales.length === 0 ? (
                       <tr><td colSpan={7} className="py-8 text-center text-gray-400">{t('dashboard', 'noSalesRecorded')}</td></tr>
-                    ) : sales.map((s) => (
+                    ) : paginateItems(sales, salesPage, salesPageSize).map((s) => (
                       <tr key={s.id} className="hover:bg-gray-50">
                         <td className="py-2.5 font-medium text-gray-500">
                           {s.saleDate ? s.saleDate.split('T')[0] : '—'}
@@ -1751,6 +1794,17 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
+              <PaginationControls
+                page={salesPage}
+                totalItems={sales.length}
+                pageSize={salesPageSize}
+                onPageChange={setSalesPage}
+                onPageSizeChange={(size) => {
+                  setSalesPageSize(size);
+                  setSalesPage(1);
+                }}
+                itemLabel="sales"
+              />
             </div>
 
             {/* Dealers & Inventory Views */}
@@ -1773,7 +1827,7 @@ export default function Dashboard() {
                         <TableSkeleton rows={3} cols={4} />
                       ) : dealers.length === 0 ? (
                         <tr><td colSpan={4} className="py-8 text-center text-gray-400">No dealers added</td></tr>
-                      ) : dealers.map((d) => (
+                      ) : paginateItems(dealers, dealersPage, 10).map((d) => (
                         <tr key={d.id} className={`hover:bg-gray-50 ${!d.isActive ? 'opacity-50' : ''}`}>
                           <td className="py-2.5 font-bold text-[#0052cc]">
                             {d.code} {!d.isActive && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded ml-1">Inactive</span>}
@@ -1791,6 +1845,13 @@ export default function Dashboard() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationControls
+                  page={dealersPage}
+                  totalItems={dealers.length}
+                  pageSize={10}
+                  onPageChange={setDealersPage}
+                  itemLabel="dealers"
+                />
               </div>
 
               {/* Out of Stock inventory */}
@@ -1808,7 +1869,7 @@ export default function Dashboard() {
                     <tbody className="divide-y divide-gray-200 text-gray-700">
                       {outOfStockPurchases.length === 0 ? (
                         <tr><td colSpan={3} className="py-8 text-center text-gray-400">No out-of-stock batches</td></tr>
-                      ) : outOfStockPurchases.map((p) => (
+                      ) : paginateItems(outOfStockPurchases, outOfStockPage, 10).map((p) => (
                         <tr key={p.id} className="hover:bg-gray-50 opacity-60">
                           <td className="py-2.5 font-semibold text-[#091e42]">{p.foodName}</td>
                           <td className="py-2.5 text-gray-500">{p.dealer?.name ?? '—'}</td>
@@ -1818,6 +1879,13 @@ export default function Dashboard() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationControls
+                  page={outOfStockPage}
+                  totalItems={outOfStockPurchases.length}
+                  pageSize={10}
+                  onPageChange={setOutOfStockPage}
+                  itemLabel="batches"
+                />
               </div>
             </div>
 
@@ -2036,7 +2104,7 @@ export default function Dashboard() {
                           {t('dashboard', 'noAdvancesFound')}
                         </td>
                       </tr>
-                    ) : filteredAdvances.map((adv) => (
+                    ) : paginateItems(filteredAdvances, advancesPage, advancesPageSize).map((adv) => (
                       <tr key={adv.id} className="hover:bg-gray-50">
                         <td className="py-3.5 font-mono font-bold text-[#0052cc]">{adv.advanceNumber}</td>
                         <td className="py-3.5 font-semibold text-[#091e42]">
@@ -2105,6 +2173,17 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
+              <PaginationControls
+                page={advancesPage}
+                totalItems={filteredAdvances.length}
+                pageSize={advancesPageSize}
+                onPageChange={setAdvancesPage}
+                onPageSizeChange={(size) => {
+                  setAdvancesPageSize(size);
+                  setAdvancesPage(1);
+                }}
+                itemLabel="advances"
+              />
             </div>
 
           </div>

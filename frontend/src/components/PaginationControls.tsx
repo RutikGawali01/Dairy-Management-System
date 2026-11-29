@@ -1,0 +1,80 @@
+import React from 'react';
+
+export function paginateItems<T>(items: T[], page: number, pageSize: number): T[] {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * pageSize;
+  return items.slice(start, start + pageSize);
+}
+
+interface PaginationControlsProps {
+  page: number;
+  totalItems: number;
+  pageSize: number;
+  onPageChange: (nextPage: number) => void;
+  onPageSizeChange?: (nextSize: number) => void;
+  itemLabel?: string;
+}
+
+export const PaginationControls: React.FC<PaginationControlsProps> = ({
+  page,
+  totalItems,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  itemLabel = 'records',
+}) => {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const startItem = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endItem = Math.min(totalItems, safePage * pageSize);
+
+  if (totalItems === 0) return null;
+
+  return (
+    <div className="px-4 py-3 border-t border-gray-200 bg-gray-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
+      <div className="flex items-center gap-3">
+        <span>
+          Showing <strong>{startItem}</strong>–<strong>{endItem}</strong> of{' '}
+          <strong>{totalItems}</strong> {itemLabel}
+        </span>
+        {onPageSizeChange && (
+          <select
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            aria-label={`Rows per page for ${itemLabel}`}
+            className="px-2 py-1 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
+          >
+            {[10, 20, 50].map((size) => (
+              <option key={size} value={size}>
+                {size} / page
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <span className="text-gray-500 mr-1">
+          Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>
+        </span>
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
+          className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(safePage + 1)}
+          className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+};
