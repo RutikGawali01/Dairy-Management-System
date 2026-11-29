@@ -29,7 +29,7 @@ export interface MilkEntry {
   customerId: string;
   customerName: string;
   customerCode: number;
-  milkType: 'COW' | 'BUFFALO' | 'MIX';
+  milkType: 'COW' | 'BUFFALO';
   rateChartId?: string | null;
   calculationSnapshot?: CalculationSnapshot | null;
   isCorrected?: boolean;
@@ -42,7 +42,7 @@ export interface MilkEntry {
 
 export interface CreateMilkEntryInput {
   customerCode: number | string;
-  milkType: 'COW' | 'BUFFALO' | 'MIX';
+  milkType: 'COW' | 'BUFFALO';
   quantity: number;
   fat: number;
   snf?: number;

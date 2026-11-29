@@ -10,7 +10,7 @@ export interface Customer {
   name: string;
   mobile: string;
   address?: string;
-  milkType: 'COW' | 'BUFFALO' | 'MIX';
+  milkType: 'COW' | 'BUFFALO';
   bankName?: string;
   accountNo?: string;
   ifscCode?: string;
@@ -25,14 +25,14 @@ export interface AddFarmerInput {
   fullName: string;
   mobile: string;
   address?: string;
-  milkType: 'COW' | 'BUFFALO' | 'MIX';
+  milkType: 'COW' | 'BUFFALO';
 }
 
 export interface UpdateFarmerInput {
   fullName?: string;
   mobile?: string;
   address?: string;
-  milkType?: 'COW' | 'BUFFALO' | 'MIX';
+  milkType?: 'COW' | 'BUFFALO';
   bankName?: string;
   accountNo?: string;
   ifscCode?: string;

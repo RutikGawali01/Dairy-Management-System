@@ -25,7 +25,6 @@
 // enum MilkType {
 //   COW
 //   BUFFALO
-//   MIX
 // }
 
 // enum CollectionShift {

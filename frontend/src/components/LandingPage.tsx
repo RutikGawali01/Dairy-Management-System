@@ -36,9 +36,9 @@ export default function LandingPage() {
   const [demoFat, setDemoFat] = useState(4.2);
   const [demoSnf, setDemoSnf] = useState(8.7);
   const [demoQty, setDemoQty] = useState(12.5);
-  const [demoMilkType, setDemoMilkType] = useState<'COW' | 'BUFFALO' | 'MIX'>('COW');
+  const [demoMilkType, setDemoMilkType] = useState<'COW' | 'BUFFALO'>('COW');
 
-  const rate = demoMilkType === 'BUFFALO' ? 58.5 : demoMilkType === 'COW' ? 38.5 : 42.0;
+  const rate = demoMilkType === 'BUFFALO' ? 58.5 : 38.5;
   const demoTotal = Number((demoQty * rate).toFixed(2));
 
   // Feature tab configurations
@@ -368,7 +368,6 @@ export default function LandingPage() {
                       >
                         <option value="COW">{t('landing', 'cow')}</option>
                         <option value="BUFFALO">{t('landing', 'buffalo')}</option>
-                        <option value="MIX">{t('landing', 'mix')}</option>
                       </select>
                     </div>
                     <div>
@@ -457,7 +456,7 @@ export default function LandingPage() {
                     {[
                       { code: 101, name: 'Ramesh Patil', milk: 'COW', advance: 1200, status: 'Active' },
                       { code: 102, name: 'Suresh Deshmukh', milk: 'BUFFALO', advance: 0, status: 'Active' },
-                      { code: 103, name: 'Vitthal Jadhav', milk: 'MIX', advance: 4500, status: 'Active' },
+                      { code: 103, name: 'Vitthal Jadhav', milk: 'COW', advance: 4500, status: 'Active' },
                     ].map((f) => (
                       <div key={f.code} className="bg-white border border-gray-200 rounded-lg p-3 flex items-center justify-between text-xs hover:border-gray-400 transition">
                         <div className="flex items-center gap-3">

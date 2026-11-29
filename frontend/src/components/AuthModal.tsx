@@ -49,7 +49,7 @@ export default function AuthModal() {
   const [regDistrict, setRegDistrict] = useState('');
   const [regState, setRegState] = useState('');
   const [regCollectionType, setRegCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>('FAT_SNF_BASED');
-  const [regMilkType, setRegMilkType] = useState<'COW' | 'BUFFALO' | 'MIX'>('MIX');
+  const [regMilkType, setRegMilkType] = useState<'COW' | 'BUFFALO'>('COW');
   const [regCollectionShift, setRegCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>('BOTH');
   const [regPaymentPeriod, setRegPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'>('WEEKLY');
 
@@ -466,7 +466,6 @@ export default function AuthModal() {
                       >
                         <option value="COW">{t('auth', 'cowOnly')}</option>
                         <option value="BUFFALO">{t('auth', 'buffaloOnly')}</option>
-                        <option value="MIX">{t('auth', 'mixBoth')}</option>
                       </select>
                     </div>
                     <div>

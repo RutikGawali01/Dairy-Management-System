@@ -1,4 +1,4 @@
-export type MilkType = 'COW' | 'BUFFALO' | 'MIX';
+export type MilkType = 'COW' | 'BUFFALO';
 
 export type RateCalculationMethod = 'RATE_TABLE' | 'BASE_DIFFERENTIAL';
 

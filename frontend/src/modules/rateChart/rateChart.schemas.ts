@@ -22,7 +22,7 @@ export const createRateChartFormSchema = z
       .trim()
       .min(2, 'Chart name must be at least 2 characters')
       .max(100, 'Chart name cannot exceed 100 characters'),
-    milkType: z.enum(['COW', 'BUFFALO', 'MIX']),
+    milkType: z.enum(['COW', 'BUFFALO']),
     method: z.enum(['RATE_TABLE', 'BASE_DIFFERENTIAL']),
     effectiveFrom: z.string().min(1, 'Effective from date is required'),
     effectiveTo: z.string().optional().nullable(),

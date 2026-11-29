@@ -7,7 +7,7 @@ export const addCustomerSchema = z.object({
   name: z.string().optional(),
   mobile: z.string().min(10),
   address: z.string().optional(),
-  milkType: z.enum(["COW", "BUFFALO", "MIX"]),
+  milkType: z.enum(["COW", "BUFFALO"]),
 });
 
 export const updateCustomerSchema = z.object({
@@ -15,7 +15,7 @@ export const updateCustomerSchema = z.object({
   name: z.string().optional(),
   mobile: z.string().min(10).optional(),
   address: z.string().optional(),
-  milkType: z.enum(["COW", "BUFFALO", "MIX"]).optional(),
+  milkType: z.enum(["COW", "BUFFALO"]).optional(),
   bankName: z.string().optional(),
   accountNo: z.string().optional(),
   ifscCode: z.string().optional(),

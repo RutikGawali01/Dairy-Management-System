@@ -390,7 +390,6 @@ export const CreateRateChartModal: React.FC<CreateRateChartModalProps> = ({
                 >
                   <option value="COW">COW</option>
                   <option value="BUFFALO">BUFFALO</option>
-                  <option value="MIX">MIX</option>
                 </select>
               </div>
             </div>

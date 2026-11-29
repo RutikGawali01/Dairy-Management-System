@@ -21,7 +21,7 @@ export interface Admin {
   district: string;
   state: string;
   collectionType: 'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED';
-  milkType: 'COW' | 'BUFFALO' | 'MIX';
+  milkType: 'COW' | 'BUFFALO';
   collectionShift: 'MORNING' | 'EVENING' | 'BOTH';
   paymentPeriod: 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
   logoUrl?: string;

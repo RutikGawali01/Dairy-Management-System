@@ -236,7 +236,6 @@ export const RateChartModule: React.FC = () => {
               <option value="">All Milk Types</option>
               <option value="COW">Cow Milk</option>
               <option value="BUFFALO">Buffalo Milk</option>
-              <option value="MIX">Mix Milk</option>
             </select>
           </div>
 

@@ -84,7 +84,7 @@ export default function BulkImportModal({
         const shiftRaw = (parts[4] || 'MORNING').toUpperCase();
         const shift: 'MORNING' | 'EVENING' = shiftRaw === 'EVENING' ? 'EVENING' : 'MORNING';
         const milkTypeRaw = (parts[5] || 'COW').toUpperCase();
-        const milkType = ['COW', 'BUFFALO', 'MIX'].includes(milkTypeRaw) ? milkTypeRaw : 'COW';
+        const milkType = ['COW', 'BUFFALO'].includes(milkTypeRaw) ? milkTypeRaw : 'COW';
 
         // Validate against farmers list
         const farmer = farmers.find((f) => f.code === rawCode || String(f.code) === String(rawCode));

@@ -23,7 +23,7 @@ async function main() {
       district: "Nashik",
       state: "Maharashtra",
       collectionType: "FAT_SNF_BASED",
-      milkType: "MIX",
+      milkType: "COW",
       collectionShift: "BOTH",
       paymentPeriod: "WEEKLY",
     }

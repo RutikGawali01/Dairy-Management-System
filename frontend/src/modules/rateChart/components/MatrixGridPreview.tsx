@@ -42,7 +42,7 @@ export const MatrixGridPreview: React.FC<MatrixGridPreviewProps> = ({
   }, [cells, fatSteps, snfSteps]);
 
   const milkLabel =
-    milkType === 'BUFFALO' ? 'Buffalo' : milkType === 'COW' ? 'Cow' : milkType === 'MIX' ? 'Mix' : null;
+    milkType === 'BUFFALO' ? 'Buffalo' : milkType === 'COW' ? 'Cow' : null;
 
   return (
     <div className="border border-gray-300 rounded-xl overflow-hidden bg-white shadow-2xs">

@@ -237,7 +237,7 @@ export default function Dashboard() {
   const [fName, setFName] = useState('');
   const [fMobile, setFMobile] = useState('');
   const [fAddress, setFAddress] = useState('');
-  const [fMilkType, setFMilkType] = useState<'COW' | 'BUFFALO' | 'MIX'>('COW');
+  const [fMilkType, setFMilkType] = useState<'COW' | 'BUFFALO'>('COW');
   const [fBankName, setFBankName] = useState('');
   const [fAccountNo, setFAccountNo] = useState('');
   const [fIfscCode, setFIfscCode] = useState('');
@@ -300,7 +300,7 @@ export default function Dashboard() {
   const [profDistrict, setProfDistrict] = useState(user?.district || '');
   const [profState, setProfState] = useState(user?.state || '');
   const [profCollectionType, setProfCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>(user?.collectionType || 'FAT_SNF_BASED');
-  const [profMilkType, setProfMilkType] = useState<'COW' | 'BUFFALO' | 'MIX'>(user?.milkType || 'COW');
+  const [profMilkType, setProfMilkType] = useState<'COW' | 'BUFFALO'>(user?.milkType || 'COW');
   const [profCollectionShift, setProfCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>(user?.collectionShift || 'BOTH');
   const [profPaymentPeriod, setProfPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'>(user?.paymentPeriod || 'WEEKLY');
   const [profGstin, setProfGstin] = useState(user?.gstin || '');
@@ -2280,7 +2280,6 @@ export default function Dashboard() {
                     >
                       <option value="COW">Cow Milk</option>
                       <option value="BUFFALO">Buffalo Milk</option>
-                      <option value="MIX">Mix Milk</option>
                     </select>
                   </div>
                   <div>
@@ -2400,7 +2399,6 @@ export default function Dashboard() {
                   <select value={fMilkType} onChange={(e) => setFMilkType(e.target.value as any)} className="mt-1 w-full light-input rounded py-1.5 px-2">
                     <option value="COW">{t('customer', 'cow')}</option>
                     <option value="BUFFALO">{t('customer', 'buffalo')}</option>
-                    <option value="MIX">{t('customer', 'mix')}</option>
                   </select>
                 </div>
               </div>

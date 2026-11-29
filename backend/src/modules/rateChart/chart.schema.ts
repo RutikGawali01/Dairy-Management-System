@@ -39,8 +39,8 @@ export const createRateChartSchema = z
       .trim()
       .min(2, "Chart name must be at least 2 characters")
       .max(100, "Chart name cannot exceed 100 characters"),
-    milkType: z.enum([MilkType.COW, MilkType.BUFFALO, MilkType.MIX], {
-      message: "Milk type must be COW, BUFFALO, or MIX",
+    milkType: z.enum([MilkType.COW, MilkType.BUFFALO], {
+      message: "Milk type must be COW or BUFFALO",
     }),
     method: z.enum(
       [RateCalculationMethod.RATE_TABLE, RateCalculationMethod.BASE_DIFFERENTIAL],
@@ -140,7 +140,7 @@ export const queryRateChartsSchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(10),
   search: z.string().optional(),
-  milkType: z.enum([MilkType.COW, MilkType.BUFFALO, MilkType.MIX]).optional(),
+  milkType: z.enum([MilkType.COW, MilkType.BUFFALO]).optional(),
   method: z.enum([RateCalculationMethod.RATE_TABLE, RateCalculationMethod.BASE_DIFFERENTIAL]).optional(),
   status: z.enum([RateChartStatus.DRAFT, RateChartStatus.ACTIVE, RateChartStatus.INACTIVE, RateChartStatus.ARCHIVED]).optional(),
 });

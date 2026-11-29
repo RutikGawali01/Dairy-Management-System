@@ -91,7 +91,6 @@ export const registerSchema =
             z.enum([
                 "COW",
                 "BUFFALO",
-                "MIX",
             ]),
 
         collectionShift:

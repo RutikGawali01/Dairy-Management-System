@@ -51,7 +51,6 @@ export const updateProfileSchema =
             z.enum([
                 "COW",
                 "BUFFALO",
-                "MIX",
             ])
             .optional(),
 
@@ -116,7 +115,6 @@ export const updateSettingsSchema =
             z.enum([
                 "COW",
                 "BUFFALO",
-                "MIX",
             ]),
 
         collectionShift:
