@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { SearchableSelect } from './SearchableSelect';
 import {
   useUIStore,
@@ -55,6 +55,20 @@ import {
   Clock,
   Lock,
 } from 'lucide-react';
+
+const formatAutoDecimal = (raw: string, prev: string): string => {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  if (!cleaned) return '';
+  if (raw.length < prev.length) {
+    return cleaned.endsWith('.') ? cleaned.slice(0, -1) : cleaned;
+  }
+  if (cleaned.includes('.')) {
+    const [intPart, ...rest] = cleaned.split('.');
+    const decPart = rest.join('').slice(0, 2);
+    return decPart.length > 0 ? `${intPart}.${decPart}` : `${intPart}.`;
+  }
+  return cleaned.length === 1 ? cleaned : `${cleaned.slice(0, -1)}.${cleaned.slice(-1)}`;
+};
 
 export default function Dashboard() {
   const setView = useUIStore((state) => state.setView);
@@ -268,9 +282,14 @@ export default function Dashboard() {
 
   // 4. MILK ENTRY FORM STATE
   const [selectedFarmerCode, setSelectedFarmerCode] = useState('');
+  const [farmerCodeInput, setFarmerCodeInput] = useState('');
   const [milkQty, setMilkQty] = useState('');
   const [milkFat, setMilkFat] = useState('');
   const [milkSnf, setMilkSnf] = useState('');
+  const farmerCodeInputRef = useRef<HTMLInputElement>(null);
+  const milkQtyInputRef = useRef<HTMLInputElement>(null);
+  const milkFatInputRef = useRef<HTMLInputElement>(null);
+  const milkSnfInputRef = useRef<HTMLInputElement>(null);
   const [currentClock, setCurrentClock] = useState(() => new Date());
   const activeAdminConfig = profile || user;
   const autoShiftInfo = resolveAutoShift(activeAdminConfig, currentClock);
@@ -279,6 +298,7 @@ export default function Dashboard() {
   const [milkErrorMsg, setMilkErrorMsg] = useState('');
   const [milkStartDate, setMilkStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [milkEndDate, setMilkEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [milkShiftFilter, setMilkShiftFilter] = useState<'CURRENT' | 'ALL'>('CURRENT');
 
   // 5. FEED SALE FORM STATE
   const [saleFarmerId, setSaleFarmerId] = useState('');
@@ -322,6 +342,16 @@ export default function Dashboard() {
     const timer = setInterval(() => setCurrentClock(new Date()), 30000);
     return () => clearInterval(timer);
   }, []);
+
+  // Auto-focus farmer code input when navigating to Milk Entry tab
+  useEffect(() => {
+    if (dbTab === 'milk') {
+      const timer = setTimeout(() => {
+        farmerCodeInputRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [dbTab]);
 
   // Sync profile form when profile/user loads or changes
   useEffect(() => {
@@ -491,7 +521,10 @@ export default function Dashboard() {
   );
 
   const todayDateStr = new Date().toISOString().split('T')[0];
-  const displayCollections = (milkStartDate === todayDateStr && milkEndDate === todayDateStr) ? collections : history;
+  const rawDisplayCollections = (milkStartDate === todayDateStr && milkEndDate === todayDateStr) ? collections : history;
+  const displayCollections = milkShiftFilter === 'CURRENT'
+    ? rawDisplayCollections.filter(c => c.shift === milkShift)
+    : rawDisplayCollections;
 
   // Filter out reversed entries from volume/amount totals & averages
   const activeDisplayCollections = displayCollections.filter(c => !c.isReversed);
@@ -791,8 +824,10 @@ export default function Dashboard() {
         setMilkErrorMsg('');
         setMilkSuccessMsg(`Entry saved for ${foundFarmer.name}! Rate: ₹${liveCalc.rate}/L, Total: ₹${liveCalc.totalAmount}`);
         setSelectedFarmerCode('');
+        setFarmerCodeInput('');
         setMilkQty(''); setMilkFat(''); setMilkSnf('');
         fetchDashboard();
+        setTimeout(() => farmerCodeInputRef.current?.focus(), 50);
       } else {
         const storeErr = useMilkStore.getState().error;
         setMilkSuccessMsg('');
@@ -1301,167 +1336,370 @@ export default function Dashboard() {
             2. MILK ENTRY PANEL
         ══════════════════════════════════════════════════════════════ */}
         {dbTab === 'milk' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="space-y-6">
+            {/* TOP ROW: Left = Milk Entry Form | Right = Live Entry Preview */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
-            {/* Add Collection Form */}
-            <div className="lg:col-span-4 light-panel rounded-xl p-6 self-start">
-              <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">
-                {t('dashboard', 'recordDeliveryEntry')}
-              </h3>
+              {/* LEFT SECTION: Add Collection Form */}
+              <div className="lg:col-span-6 light-panel rounded-xl p-6 flex flex-col">
+                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">
+                  {t('dashboard', 'recordDeliveryEntry')}
+                </h3>
 
-              {milkSuccessMsg && (
-                <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 shrink-0" /> {milkSuccessMsg}
+                {milkSuccessMsg && (
+                  <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 shrink-0" /> {milkSuccessMsg}
+                    </div>
+                    <button onClick={() => setMilkSuccessMsg('')} className="text-green-700 font-bold hover:text-green-900 cursor-pointer">×</button>
                   </div>
-                  <button onClick={() => setMilkSuccessMsg('')} className="text-green-700 font-bold hover:text-green-900 cursor-pointer">×</button>
-                </div>
-              )}
-              {milkErrorMsg && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" /> {milkErrorMsg}
+                )}
+                {milkErrorMsg && (
+                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" /> {milkErrorMsg}
+                    </div>
+                    <button onClick={() => setMilkErrorMsg('')} className="text-red-700 font-bold hover:text-red-900 cursor-pointer">×</button>
                   </div>
-                  <button onClick={() => setMilkErrorMsg('')} className="text-red-700 font-bold hover:text-red-900 cursor-pointer">×</button>
-                </div>
-              )}
+                )}
 
-              <form onSubmit={handleMilkEntrySubmit} className="space-y-4">
+                <form onSubmit={handleMilkEntrySubmit} className="space-y-4 flex-1 flex flex-col justify-between">
+                  <div className="space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'shift')}</label>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0052cc] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
+                          <Lock className="w-2.5 h-2.5" />
+                          Auto ({formatTime12h(autoShiftInfo.windowStart)} – {formatTime12h(autoShiftInfo.windowEnd)})
+                        </span>
+                      </div>
+                      <div className="flex gap-2 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                        >
+                          {milkShift === 'MORNING' && <Lock className="w-3 h-3" />}
+                          {t('dashboard', 'morning')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                        >
+                          {milkShift === 'EVENING' && <Lock className="w-3 h-3" />}
+                          {t('dashboard', 'evening')}
+                        </button>
+                      </div>
+                      {!autoShiftInfo.isWithinWindow && (
+                        <p className="text-[10px] text-amber-600 font-medium mt-1">
+                          Current time is outside configured shift hours; defaulted to {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}.
+                        </p>
+                      )}
+                    </div>
 
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'farmerLabel')} (Enter Code & Press Enter)</label>
+                      <div className="flex gap-2 items-stretch">
+                        <input
+                          ref={farmerCodeInputRef}
+                          type="text"
+                          inputMode="numeric"
+                          value={farmerCodeInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setFarmerCodeInput(raw);
+                            setMilkErrorMsg('');
+                            const trimmed = raw.trim();
+                            if (!trimmed) {
+                              setSelectedFarmerCode('');
+                              return;
+                            }
+                            const exactMatch = farmers.find(
+                              (f) => f.isActive && String(f.code) === trimmed
+                            );
+                            setSelectedFarmerCode(exactMatch ? String(exactMatch.code) : '');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const trimmed = farmerCodeInput.trim();
+                              if (!trimmed) return;
+                              const exactMatch = farmers.find(
+                                (f) => f.isActive && String(f.code) === trimmed
+                              );
+                              const targetFarmer =
+                                exactMatch ||
+                                (farmers.filter(
+                                  (f) => f.isActive && String(f.code).startsWith(trimmed)
+                                ).length === 1
+                                  ? farmers.find(
+                                      (f) => f.isActive && String(f.code).startsWith(trimmed)
+                                    )
+                                  : undefined);
+                              if (targetFarmer) {
+                                setSelectedFarmerCode(String(targetFarmer.code));
+                                setFarmerCodeInput(String(targetFarmer.code));
+                                setMilkErrorMsg('');
+                                milkQtyInputRef.current?.focus();
+                              } else {
+                                setMilkErrorMsg(`No active farmer found with code "${trimmed}".`);
+                              }
+                            }
+                          }}
+                          placeholder="Code"
+                          className="w-28 shrink-0 light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-bold"
+                        />
+                        <SearchableSelect
+                          options={farmerOptionsForMilkEntry}
+                          value={selectedFarmerCode}
+                          size="md"
+                          onChange={(val) => {
+                            setSelectedFarmerCode(val);
+                            setFarmerCodeInput(val);
+                            setMilkErrorMsg('');
+                            if (val) {
+                              setTimeout(() => milkQtyInputRef.current?.focus(), 30);
+                            }
+                          }}
+                          placeholder={t('dashboard', 'selectFarmer')}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'qtyLabel')}</label>
+                        <input
+                          ref={milkQtyInputRef}
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          value={milkQty}
+                          onChange={(e) => setMilkQty(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              milkFatInputRef.current?.focus();
+                            }
+                          }}
+                          placeholder="0.0"
+                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'fatLabel')}</label>
+                        <input
+                          ref={milkFatInputRef}
+                          type="text"
+                          inputMode="decimal"
+                          value={milkFat}
+                          onChange={(e) => setMilkFat(formatAutoDecimal(e.target.value, milkFat))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              milkSnfInputRef.current?.focus();
+                            }
+                          }}
+                          placeholder="0.0"
+                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'snfLabel')}</label>
+                        <input
+                          ref={milkSnfInputRef}
+                          type="text"
+                          inputMode="decimal"
+                          value={milkSnf}
+                          onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
+                          placeholder="0.0"
+                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2">
+                    <button
+                      type="submit"
+                      disabled={isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
+                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 text-white font-bold text-sm py-3 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {isSubmittingMilk ? 'Saving Entry...' : t('dashboard', 'saveMilkCollection')}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {/* RIGHT SECTION: Live Entry Preview (Before Saving) */}
+              <div className="lg:col-span-6 light-panel rounded-xl p-6 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'shift')}</label>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0052cc] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                      <Lock className="w-2.5 h-2.5" />
-                      Auto ({formatTime12h(autoShiftInfo.windowStart)} – {formatTime12h(autoShiftInfo.windowEnd)})
-                    </span>
+                  <div className="flex items-center justify-between mb-4 border-b pb-2">
+                    <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider flex items-center gap-2">
+                      <Calculator className="w-4 h-4 text-[#0052cc]" />
+                      Entry Preview
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                        {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
+                      </span>
+                      {foundFarmer && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-gray-100 text-[#091e42] border border-gray-200">
+                          {foundFarmer.milkType}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex gap-2 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
-                    >
-                      {milkShift === 'MORNING' && <Lock className="w-3 h-3" />}
-                      {t('dashboard', 'morning')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
-                    >
-                      {milkShift === 'EVENING' && <Lock className="w-3 h-3" />}
-                      {t('dashboard', 'evening')}
-                    </button>
+
+                  {/* Farmer Identity Card */}
+                  {foundFarmer ? (
+                    <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between mb-4">
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Selected Farmer</p>
+                        <p className="text-base font-extrabold text-[#091e42]">
+                          <span className="text-[#0052cc] font-mono mr-1.5">#{foundFarmer.code}</span>
+                          {foundFarmer.name}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Milk Type</p>
+                        <p className="text-xs font-bold text-[#091e42]">{foundFarmer.milkType} MILK</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-gray-50/70 rounded-xl border border-dashed border-gray-300 text-center text-xs text-gray-400 mb-4">
+                      Enter a farmer code or select a farmer on the left to preview live rate &amp; payout before saving.
+                    </div>
+                  )}
+
+                  {/* Duplicate Shift Entry Warning */}
+                  {foundFarmer && collections.some(
+                    (c) => !c.isReversed && c.customerId === foundFarmer.id && c.shift === milkShift && (c.date === todayDateStr || !c.date)
+                  ) && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg font-medium mb-4 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                      <span>
+                        An entry for <strong>{milkShift}</strong> shift already exists today for <strong>{foundFarmer.name}</strong>.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Live Measurements Grid */}
+                  <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3 text-center">
+                      <p className="text-[10px] font-bold text-gray-500 uppercase">Qty (L)</p>
+                      <p className="text-lg font-black text-[#091e42] font-mono mt-0.5">
+                        {milkQty ? Number(milkQty).toFixed(1) : '0.0'}
+                      </p>
+                    </div>
+                    <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3 text-center">
+                      <p className="text-[10px] font-bold text-gray-500 uppercase">FAT %</p>
+                      <p className="text-lg font-black text-amber-700 font-mono mt-0.5">
+                        {milkFat || '0.0'}%
+                      </p>
+                    </div>
+                    <div className="bg-purple-50/60 border border-purple-100 rounded-xl p-3 text-center">
+                      <p className="text-[10px] font-bold text-gray-500 uppercase">SNF %</p>
+                      <p className="text-lg font-black text-purple-700 font-mono mt-0.5">
+                        {milkSnf || '0.0'}%
+                      </p>
+                    </div>
                   </div>
-                  {!autoShiftInfo.isWithinWindow && (
-                    <p className="text-[10px] text-amber-600 font-medium mt-1">
-                      Current time is outside configured shift hours; defaulted to {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}.
+                </div>
+
+                {/* Live Rate & Total Payout Box */}
+                <div className="bg-[#deebff] border border-blue-200 rounded-xl p-4">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-2">
+                    <span>Rate / Litre</span>
+                    {!foundFarmer ? (
+                      <span className="text-gray-400">Waiting for Farmer</span>
+                    ) : liveCalc.isLoading ? (
+                      <span className="text-[#0052cc] animate-pulse">Calculating...</span>
+                    ) : liveCalc.isUnavailable ? (
+                      <span className="text-red-600">No Active Chart</span>
+                    ) : (
+                      <span className="text-[#0052cc]">{liveCalc.chartName} ({liveCalc.method})</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-baseline justify-between">
+                    <div>
+                      <span className="text-3xl font-black text-[#0052cc] font-mono">
+                        ₹{liveRate.toFixed(2)}
+                      </span>
+                      <span className="text-xs text-gray-600 font-semibold ml-1">/ L</span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold text-gray-500 uppercase">Total Payout ({milkQty || 0} L)</p>
+                      <p className="text-2xl font-black text-[#091e42] font-mono">
+                        ₹{liveTotalPayout.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {liveCalc.formulaDescription && (
+                    <p className="text-[11px] text-blue-800 font-mono mt-2 pt-2 border-t border-blue-200/80">
+                      {liveCalc.formulaDescription}
                     </p>
                   )}
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'farmerLabel')}</label>
-                  <SearchableSelect
-                    options={farmerOptionsForMilkEntry}
-                    value={selectedFarmerCode}
-                    onChange={(val) => setSelectedFarmerCode(val)}
-                    placeholder={t('dashboard', 'selectFarmer')}
-                    required
-                  />
-                </div>
-
-                {foundFarmer && (
-                  <div className="p-2 bg-gray-50 rounded-lg border border-gray-200 text-[10px] text-gray-500 flex items-center justify-between font-semibold">
-                    <span>{t('dashboard', 'farmerLabel')}: <strong className="text-[#091e42]">{foundFarmer.name}</strong></span>
-                    <span>{t('dashboard', 'milkLabel')}: <strong className="text-[#091e42]">{foundFarmer.milkType}</strong></span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { label: t('dashboard', 'qtyLabel'), val: milkQty, set: setMilkQty, ph: '0.0', step: '0.1' },
-                    { label: t('dashboard', 'fatLabel'), val: milkFat, set: setMilkFat, ph: '0.0', step: '0.1' },
-                    { label: t('dashboard', 'snfLabel'), val: milkSnf, set: setMilkSnf, ph: '0.0', step: '0.1' },
-                  ].map(({ label, val, set: setter, ph, step }) => (
-                    <div key={label}>
-                      <label className="block text-xs font-semibold text-gray-600">{label}</label>
-                      <input
-                        type="number" step={step} min="0" value={val}
-                        onChange={(e) => setter(e.target.value)}
-                        placeholder={ph}
-                        className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2 text-center font-mono"
-                        required={label !== t('dashboard', 'snfLabel')}
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                {foundFarmer && (
-                  <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-xs space-y-3">
-                    <div className="bg-[#deebff] border border-blue-200 rounded-lg p-3 text-center">
-                      <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                        <span>Rate / Litre</span>
-                        {liveCalc.isLoading ? (
-                          <span className="text-[#0052cc] animate-pulse">Calculating...</span>
-                        ) : liveCalc.isUnavailable ? (
-                          <span className="text-red-600">No Active Chart</span>
-                        ) : (
-                          <span className="text-[#0052cc]">{liveCalc.chartName} ({liveCalc.method})</span>
-                        )}
-                      </div>
-                      <div className="flex items-baseline justify-center gap-1">
-                        <span className="text-2xl font-black text-[#0052cc]">
-                          ₹{liveRate.toFixed(2)}
-                        </span>
-                        <span className="text-xs text-gray-600 font-medium">/ L</span>
-                      </div>
-
-                      {liveCalc.formulaDescription && (
-                        <p className="text-[10px] text-blue-700 font-mono mt-1">
-                          {liveCalc.formulaDescription}
-                        </p>
-                      )}
-
-                      <div className="mt-2 pt-2 border-t border-blue-200/80 flex justify-between items-center text-xs">
-                        <span className="text-gray-600">Total Payout ({milkQty || 0} L):</span>
-                        <span className="font-extrabold text-[#091e42] text-sm">
-                          ₹{liveTotalPayout.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
-                    className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 text-white font-bold text-xs py-2.5 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    {isSubmittingMilk ? 'Saving Entry...' : t('dashboard', 'saveMilkCollection')}
-                  </button>
-                </div>
-              </form>
             </div>
 
-            {/* Today's log */}
-            <div className="lg:col-span-8 light-panel rounded-xl p-6">
-              <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-4 pb-2 border-b">
-                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">
-                  {t('dashboard', 'todaysMilkLog')}
-                </h3>
+            {/* BOTTOM SECTION: Today's Particular Shift Entries */}
+            <div className="light-panel rounded-xl p-6">
+              <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 mb-4 pb-3 border-b">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">
+                    {milkShiftFilter === 'CURRENT'
+                      ? `Today's ${milkShift === 'MORNING' ? 'Morning' : 'Evening'} Shift Entries`
+                      : t('dashboard', 'todaysMilkLog')}
+                  </h3>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                    {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
+                  </span>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setMilkShiftFilter('CURRENT')}
+                      className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                        milkShiftFilter === 'CURRENT'
+                          ? 'bg-[#091e42] text-white shadow-xs'
+                          : 'text-gray-600 hover:text-[#091e42]'
+                      }`}
+                    >
+                      {milkShift === 'MORNING' ? 'Morning Shift' : 'Evening Shift'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMilkShiftFilter('ALL')}
+                      className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                        milkShiftFilter === 'ALL'
+                          ? 'bg-[#091e42] text-white shadow-xs'
+                          : 'text-gray-600 hover:text-[#091e42]'
+                      }`}
+                    >
+                      All Shifts
+                    </button>
+                  </div>
+
                   <div className="flex items-center gap-1.5">
                     <label className="text-[10px] text-gray-500 font-bold uppercase">From</label>
                     <input 
                       type="date" 
                       value={milkStartDate} 
                       onChange={(e) => setMilkStartDate(e.target.value)}
-                      className="light-input text-xs py-1 px-2 rounded w-28"
+                      className="light-input text-xs py-1 px-2 rounded w-32"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1470,7 +1708,7 @@ export default function Dashboard() {
                       type="date" 
                       value={milkEndDate} 
                       onChange={(e) => setMilkEndDate(e.target.value)}
-                      className="light-input text-xs py-1 px-2 rounded w-28"
+                      className="light-input text-xs py-1 px-2 rounded w-32"
                     />
                   </div>
                   <button
@@ -1492,6 +1730,10 @@ export default function Dashboard() {
               </div>
               
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div className="bg-gray-50 border border-gray-200 p-3 rounded-lg text-center">
+                  <p className="text-[10px] text-gray-500 font-bold uppercase">Entries</p>
+                  <p className="text-lg font-black text-[#091e42]">{activeDisplayCollections.length}</p>
+                </div>
                 <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg text-center">
                   <p className="text-[10px] text-gray-500 font-bold uppercase">Total Litres</p>
                   <p className="text-lg font-black text-blue-700">{milkTotalLitres.toFixed(1)} L</p>
@@ -1500,7 +1742,7 @@ export default function Dashboard() {
                   <p className="text-[10px] text-gray-500 font-bold uppercase">Avg FAT / SNF</p>
                   <p className="text-lg font-black text-amber-700">{milkAvgFat}% / {milkAvgSnf}%</p>
                 </div>
-                <div className="bg-green-50 border border-green-100 p-3 rounded-lg text-center md:col-span-2">
+                <div className="bg-green-50 border border-green-100 p-3 rounded-lg text-center">
                   <p className="text-[10px] text-gray-500 font-bold uppercase">Total Valuation</p>
                   <p className="text-lg font-black text-green-700">₹{milkTotalAmount.toFixed(2)}</p>
                 </div>
@@ -1510,27 +1752,33 @@ export default function Dashboard() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
-                      <th className="py-2.5">{t('dashboard', 'code')}</th>
-                      <th className="py-2.5">{t('dashboard', 'name')}</th>
-                      <th className="py-2.5">{t('dashboard', 'shift')}</th>
-                      <th className="py-2.5">{t('dashboard', 'qtyL')}</th>
-                      <th className="py-2.5">{t('dashboard', 'fatSnf')}</th>
-                      <th className="py-2.5 text-right">{t('dashboard', 'rate')}</th>
-                      <th className="py-2.5 text-right">{t('dashboard', 'total')}</th>
-                      <th className="py-2.5 text-right">{t('dashboard', 'del')}</th>
+                      <th className="py-2.5 px-2">{t('dashboard', 'code')}</th>
+                      <th className="py-2.5 px-2">{t('dashboard', 'name')}</th>
+                      <th className="py-2.5 px-2">{t('dashboard', 'milkLabel')}</th>
+                      <th className="py-2.5 px-2">{t('dashboard', 'shift')}</th>
+                      <th className="py-2.5 px-2 text-right">{t('dashboard', 'qtyL')}</th>
+                      <th className="py-2.5 px-2 text-right">{t('dashboard', 'fatLabel')}</th>
+                      <th className="py-2.5 px-2 text-right">{t('dashboard', 'snfLabel')}</th>
+                      <th className="py-2.5 px-2 text-right">{t('dashboard', 'rate')}</th>
+                      <th className="py-2.5 px-2 text-right">{t('dashboard', 'total')}</th>
+                      <th className="py-2.5 px-2 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 text-gray-700">
                     {milkStatus === 'loading' && displayCollections.length === 0 ? (
-                      <TableSkeleton rows={5} cols={8} />
+                      <TableSkeleton rows={5} cols={10} />
                     ) : displayCollections.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-gray-400">{t('dashboard', 'noEntriesToday')}</td>
+                        <td colSpan={10} className="py-8 text-center text-gray-400">
+                          {milkShiftFilter === 'CURRENT'
+                            ? `No entries recorded yet for ${milkShift === 'MORNING' ? 'Morning' : 'Evening'} shift.`
+                            : t('dashboard', 'noEntriesToday')}
+                        </td>
                       </tr>
                     ) : displayCollections.map((c) => (
                       <tr key={c.id} className={`hover:bg-gray-50 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
-                        <td className="py-2.5 font-bold text-[#0052cc]">{c.customerCode}</td>
-                        <td className="py-2.5 font-semibold text-[#091e42]">
+                        <td className="py-2.5 px-2 font-bold text-[#0052cc] font-mono">#{c.customerCode}</td>
+                        <td className="py-2.5 px-2 font-semibold text-[#091e42]">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={c.isReversed ? 'line-through text-gray-400' : ''}>{c.customerName}</span>
                             {c.isReversed && (
@@ -1545,20 +1793,26 @@ export default function Dashboard() {
                             )}
                           </div>
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-2.5 px-2">
+                          <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-bold uppercase">
+                            {c.milkType}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${c.shift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
                             {c.shift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
                           </span>
                         </td>
-                        <td className="py-2.5 font-mono">{c.quantity}</td>
-                        <td className="py-2.5 font-mono text-gray-500">{c.fat}% / {c.snf}%</td>
-                        <td className="py-2.5 text-right font-mono font-medium">₹{c.rate.toFixed(2)}</td>
-                        <td className="py-2.5 text-right font-mono font-bold text-[#091e42]">
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold">{c.quantity}</td>
+                        <td className="py-2.5 px-2 text-right font-mono text-amber-700 font-semibold">{c.fat}%</td>
+                        <td className="py-2.5 px-2 text-right font-mono text-purple-700 font-semibold">{c.snf}%</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-medium">₹{c.rate.toFixed(2)}</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-bold text-[#091e42]">
                           <span className={c.isReversed ? 'line-through text-red-700/60' : ''}>
                             ₹{c.totalAmount.toFixed(2)}
                           </span>
                         </td>
-                        <td className="py-2.5 text-right space-x-1 whitespace-nowrap">
+                        <td className="py-2.5 px-2 text-right space-x-1 whitespace-nowrap">
                           <button
                             onClick={() => setSnapshotEntry(c)}
                             title="View Calculation Snapshot"

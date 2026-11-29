@@ -19,6 +19,7 @@ interface SearchableSelectProps {
   clearable?: boolean;
   className?: string;
   id?: string;
+  size?: 'sm' | 'md';
 }
 
 export const SearchableSelect: React.FC<SearchableSelectProps> = ({
@@ -31,6 +32,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   clearable = false,
   className = '',
   id,
+  size = 'sm',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -173,7 +175,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             if (!isOpen) setTimeout(() => inputRef.current?.focus(), 50);
           }
         }}
-        className={`w-full light-input rounded-lg text-xs py-2 px-3 flex items-center justify-between cursor-pointer border transition-colors ${
+        className={`w-full light-input rounded-lg flex items-center justify-between cursor-pointer border transition-colors ${
+          size === 'md' ? 'text-sm py-2.5 px-3' : 'text-xs py-2 px-3'
+        } ${
           disabled ? 'opacity-50 cursor-not-allowed bg-gray-100' : 'bg-white hover:border-gray-400'
         } ${isOpen ? 'ring-2 ring-blue-500/20 border-blue-500' : 'border-gray-300'}`}
       >
