@@ -290,6 +290,44 @@ export default function Dashboard() {
   const milkQtyInputRef = useRef<HTMLInputElement>(null);
   const milkFatInputRef = useRef<HTMLInputElement>(null);
   const milkSnfInputRef = useRef<HTMLInputElement>(null);
+  const milkSaveBtnRef = useRef<HTMLButtonElement>(null);
+
+  const handleMilkArrowNav = (
+    e: React.KeyboardEvent<HTMLInputElement | HTMLButtonElement>,
+    targets: {
+      left?: React.RefObject<HTMLElement | null>;
+      right?: React.RefObject<HTMLElement | null>;
+      up?: React.RefObject<HTMLElement | null>;
+      down?: React.RefObject<HTMLElement | null>;
+    }
+  ) => {
+    const el = e.currentTarget;
+    const isInput = el instanceof HTMLInputElement;
+
+    if (e.key === 'ArrowUp' && targets.up?.current) {
+      e.preventDefault();
+      targets.up.current.focus();
+      return;
+    }
+    if (e.key === 'ArrowDown' && targets.down?.current) {
+      e.preventDefault();
+      targets.down.current.focus();
+      return;
+    }
+    if (e.key === 'ArrowLeft' && targets.left?.current) {
+      if (!isInput || (el.selectionStart === 0 && el.selectionEnd === 0)) {
+        e.preventDefault();
+        targets.left.current.focus();
+      }
+      return;
+    }
+    if (e.key === 'ArrowRight' && targets.right?.current) {
+      if (!isInput || (el.selectionStart === el.value.length && el.selectionEnd === el.value.length)) {
+        e.preventDefault();
+        targets.right.current.focus();
+      }
+    }
+  };
   const [currentClock, setCurrentClock] = useState(() => new Date());
   const activeAdminConfig = profile || user;
   const autoShiftInfo = resolveAutoShift(activeAdminConfig, currentClock);
@@ -1447,7 +1485,9 @@ export default function Dashboard() {
                               } else {
                                 setMilkErrorMsg(`No active farmer found with code "${trimmed}".`);
                               }
+                              return;
                             }
+                            handleMilkArrowNav(e, { right: milkQtyInputRef, down: milkQtyInputRef });
                           }}
                           placeholder="Code"
                           className="w-28 shrink-0 light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-bold"
@@ -1475,16 +1515,26 @@ export default function Dashboard() {
                         <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'qtyLabel')}</label>
                         <input
                           ref={milkQtyInputRef}
-                          type="number"
-                          step="0.1"
-                          min="0"
+                          type="text"
+                          inputMode="decimal"
                           value={milkQty}
-                          onChange={(e) => setMilkQty(e.target.value)}
+                          onChange={(e) => {
+                            const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                            const parts = cleaned.split('.');
+                            setMilkQty(parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
                               milkFatInputRef.current?.focus();
+                              return;
                             }
+                            handleMilkArrowNav(e, {
+                              left: farmerCodeInputRef,
+                              up: farmerCodeInputRef,
+                              right: milkFatInputRef,
+                              down: milkFatInputRef,
+                            });
                           }}
                           placeholder="0.0"
                           className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
@@ -1503,7 +1553,14 @@ export default function Dashboard() {
                             if (e.key === 'Enter') {
                               e.preventDefault();
                               milkSnfInputRef.current?.focus();
+                              return;
                             }
+                            handleMilkArrowNav(e, {
+                              left: milkQtyInputRef,
+                              up: farmerCodeInputRef,
+                              right: milkSnfInputRef,
+                              down: milkSnfInputRef,
+                            });
                           }}
                           placeholder="0.0"
                           className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
@@ -1518,6 +1575,14 @@ export default function Dashboard() {
                           inputMode="decimal"
                           value={milkSnf}
                           onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
+                          onKeyDown={(e) => {
+                            handleMilkArrowNav(e, {
+                              left: milkFatInputRef,
+                              up: farmerCodeInputRef,
+                              right: milkSaveBtnRef,
+                              down: milkSaveBtnRef,
+                            });
+                          }}
                           placeholder="0.0"
                           className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
                         />
@@ -1527,7 +1592,14 @@ export default function Dashboard() {
 
                   <div className="pt-2">
                     <button
+                      ref={milkSaveBtnRef}
                       type="submit"
+                      onKeyDown={(e) => {
+                        handleMilkArrowNav(e, {
+                          left: milkSnfInputRef,
+                          up: milkSnfInputRef,
+                        });
+                      }}
                       disabled={isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
                       className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 text-white font-bold text-sm py-3 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
                     >
