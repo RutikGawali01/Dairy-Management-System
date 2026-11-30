@@ -16,4 +16,6 @@ export const cacheKeys = {
 
   adminSession: (adminId: string) => `session:admin:${adminId}`,
   adminByMobile: (mobile: string) => `auth:admin:mobile:${mobile}`,
+  billingFarmers: (adminId: string, search: string, page: number, limit: number) =>
+    `billing:farmers:${adminId}:${search}:${page}:${limit}`,
 };

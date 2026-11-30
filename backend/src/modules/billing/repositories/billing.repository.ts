@@ -5,6 +5,8 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../../db/index.js';
 import logger from '../../../config/logger.js';
 import { Decimal, ROUND_HALF_UP } from '../../../utils/decimal.js';
+import { cache } from '../../../services/cache.service.js';
+import { cacheKeys } from '../../../utils/cacheKeys.js';
 import { PaginatedBillingFarmers, SettlementRecord } from '../types/billing.types.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -48,97 +50,78 @@ export class BillingRepository {
     const page = Math.max(1, params.page);
     const limit = Math.min(100, Math.max(1, params.limit));
     const skip = (page - 1) * limit;
-    const search = params.search?.trim();
+    const search = params.search?.trim() || '';
 
-    const where: Prisma.CustomerWhereInput = { adminId };
+    const cacheKey = cacheKeys.billingFarmers(adminId, search, page, limit);
+    const cached = await cache.get<PaginatedBillingFarmers>(cacheKey);
+    if (cached) {
+      return cached;
+    }
 
+    let searchCondition = Prisma.empty;
     if (search) {
-      const orFilters: Prisma.CustomerWhereInput[] = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { mobile: { contains: search } },
-      ];
-      if (/^\d+$/.test(search)) {
-        const parsedCode = Number(search);
-        // Customer.code is PostgreSQL INT4 (max 2,147,483,647); avoid overflow on 10-digit mobile numbers
-        if (Number.isInteger(parsedCode) && parsedCode >= 0 && parsedCode <= 2147483647) {
-          orFilters.push({ code: parsedCode });
-        }
-      }
-      where.OR = orFilters;
+      const likePattern = `%${search}%`;
+      const isIntCode = /^\d+$/.test(search);
+      const parsedCode = isIntCode ? Number(search) : -1;
+      const validIntCode =
+        isIntCode && Number.isInteger(parsedCode) && parsedCode >= 0 && parsedCode <= 2147483647;
+
+      searchCondition = validIntCode
+        ? Prisma.sql`AND (c."name" ILIKE ${likePattern} OR c."mobile" LIKE ${likePattern} OR c."code" = ${parsedCode})`
+        : Prisma.sql`AND (c."name" ILIKE ${likePattern} OR c."mobile" LIKE ${likePattern})`;
     }
 
-    const [total, customers] = await Promise.all([
-      prisma.customer.count({ where }),
-      prisma.customer.findMany({
-        where,
-        skip,
-        take: limit,
-        orderBy: { code: 'asc' },
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          mobile: true,
-          isActive: true,
-        },
-      }),
-    ]);
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        code: number;
+        name: string;
+        mobile: string;
+        isActive: boolean;
+        feedDue: string | number;
+        advDue: string | number;
+        totalCount: number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        c."id",
+        c."code",
+        c."name",
+        c."mobile",
+        c."isActive",
+        COALESCE(fs."feedDue", 0) AS "feedDue",
+        COALESCE(adv."advDue", 0) AS "advDue",
+        COUNT(*) OVER()::int AS "totalCount"
+      FROM "Customer" c
+      LEFT JOIN (
+        SELECT "customerId", SUM("pendingAmount") AS "feedDue"
+        FROM "FoodSale"
+        WHERE "adminId" = ${adminId} AND "isActive" = true AND "pendingAmount" > 0
+        GROUP BY "customerId"
+      ) fs ON fs."customerId" = c."id"
+      LEFT JOIN (
+        SELECT "customerId", SUM("pendingAmount") AS "advDue"
+        FROM "advances"
+        WHERE "adminId" = ${adminId} AND "status"::text IN ('ACTIVE', 'PARTIALLY_RECOVERED') AND "pendingAmount" > 0
+        GROUP BY "customerId"
+      ) adv ON adv."customerId" = c."id"
+      WHERE c."adminId" = ${adminId}
+        ${searchCondition}
+      ORDER BY c."code" ASC
+      LIMIT ${limit} OFFSET ${skip}
+    `);
 
-    const feedMap = new Map<string, string>();
-    const advanceMap = new Map<string, string>();
+    const total = rows.length > 0 ? Number(rows[0].totalCount) : 0;
 
-    if (customers.length > 0) {
-      const customerIds = customers.map((c) => c.id);
-
-      const [feedAgg, advanceAgg] = await Promise.all([
-        prisma.foodSale.groupBy({
-          by: ['customerId'],
-          where: {
-            adminId,
-            customerId: { in: customerIds },
-            isActive: true,
-            pendingAmount: { gt: 0 },
-          },
-          _sum: { pendingAmount: true },
-        }),
-        prisma.advance.groupBy({
-          by: ['customerId'],
-          where: {
-            adminId,
-            customerId: { in: customerIds },
-            status: { in: ['ACTIVE', 'PARTIALLY_RECOVERED'] },
-            pendingAmount: { gt: 0 },
-          },
-          _sum: { pendingAmount: true },
-        }),
-      ]);
-
-      for (const row of feedAgg) {
-        const val = row._sum.pendingAmount ?? 0;
-        feedMap.set(
-          row.customerId,
-          new Decimal(val.toString()).toDecimalPlaces(2, ROUND_HALF_UP).toFixed(2)
-        );
-      }
-
-      for (const row of advanceAgg) {
-        const val = row._sum.pendingAmount ?? 0;
-        advanceMap.set(
-          row.customerId,
-          new Decimal(val.toString()).toDecimalPlaces(2, ROUND_HALF_UP).toFixed(2)
-        );
-      }
-    }
-
-    return {
-      farmers: customers.map((c) => ({
+    const result: PaginatedBillingFarmers = {
+      farmers: rows.map((c) => ({
         id: c.id,
         code: c.code,
         name: c.name,
         mobile: c.mobile,
         isActive: c.isActive,
-        outstandingFeedAmount: feedMap.get(c.id) ?? '0.00',
-        outstandingAdvanceAmount: advanceMap.get(c.id) ?? '0.00',
+        outstandingFeedAmount: new Decimal(c.feedDue.toString()).toDecimalPlaces(2, ROUND_HALF_UP).toFixed(2),
+        outstandingAdvanceAmount: new Decimal(c.advDue.toString()).toDecimalPlaces(2, ROUND_HALF_UP).toFixed(2),
       })),
       pagination: {
         total,
@@ -147,6 +130,9 @@ export class BillingRepository {
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     };
+
+    await cache.set(cacheKey, result, 60);
+    return result;
   }
 
   public static async findCustomerForDairy(adminId: string, customerId: string) {

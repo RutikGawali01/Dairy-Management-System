@@ -61,6 +61,7 @@ export const FarmerSelector: React.FC = () => {
         limit: 15,
       }),
     enabled: hasQuery,
+    staleTime: 30_000,
   });
 
   const farmers = data?.farmers || [];
@@ -140,8 +141,6 @@ export const FarmerSelector: React.FC = () => {
               <ul className="divide-y divide-gray-100">
                 {farmers.map((farmer) => {
                   const isSelected = selectedFarmer?.id === farmer.id;
-                  const hasFeedDue = Number(farmer.outstandingFeedAmount) > 0;
-                  const hasAdvDue = Number(farmer.outstandingAdvanceAmount) > 0;
 
                   return (
                     <li
@@ -160,15 +159,6 @@ export const FarmerSelector: React.FC = () => {
                         <span className="text-gray-500 font-mono inline-flex items-center gap-1">
                           <Phone className="w-3 h-3 text-gray-400" />
                           {farmer.mobile}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-3 font-mono text-[11px]">
-                        <span className={hasFeedDue ? 'text-amber-700 font-semibold' : 'text-gray-400'}>
-                          Feed: ₹{farmer.outstandingFeedAmount}
-                        </span>
-                        <span className={hasAdvDue ? 'text-rose-700 font-semibold' : 'text-gray-400'}>
-                          Adv: ₹{farmer.outstandingAdvanceAmount}
                         </span>
                       </div>
                     </li>
