@@ -1412,12 +1412,12 @@ export default function Dashboard() {
 
               {/* LEFT SECTION: Add Collection Form */}
               <div className="lg:col-span-6 light-panel rounded-xl p-6 flex flex-col">
-                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">
+                <h3 className="text-base font-extrabold text-[#091e42] uppercase tracking-wider mb-5 border-b pb-3">
                   {t('dashboard', 'recordDeliveryEntry')}
                 </h3>
 
                 {milkSuccessMsg && (
-                  <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
+                  <div className="p-3.5 bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 shrink-0" /> {milkSuccessMsg}
                     </div>
@@ -1425,7 +1425,7 @@ export default function Dashboard() {
                   </div>
                 )}
                 {milkErrorMsg && (
-                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
+                  <div className="p-3.5 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg font-medium mb-4 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" /> {milkErrorMsg}
                     </div>
@@ -1433,39 +1433,39 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                <form onSubmit={handleMilkEntrySubmit} className="space-y-4 flex-1 flex flex-col justify-between">
-                  <div className="space-y-4">
+                <form onSubmit={handleMilkEntrySubmit} className="space-y-5 flex-1 flex flex-col justify-between">
+                  <div className="space-y-5">
                     <div>
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'shift')}</label>
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0052cc] bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                          <Lock className="w-2.5 h-2.5" />
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'shift')}</label>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0052cc] bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
+                          <Lock className="w-3 h-3" />
                           Auto ({formatTime12h(autoShiftInfo.windowStart)} – {formatTime12h(autoShiftInfo.windowEnd)})
                         </span>
                       </div>
-                      <div className="flex gap-2 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
+                      <div className="flex gap-3 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
                         <button
                           type="button"
                           disabled
                           aria-disabled="true"
-                          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                          className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
                         >
-                          {milkShift === 'MORNING' && <Lock className="w-3 h-3" />}
+                          {milkShift === 'MORNING' && <Lock className="w-3.5 h-3.5" />}
                           {t('dashboard', 'morning')}
                         </button>
                         <button
                           type="button"
                           disabled
                           aria-disabled="true"
-                          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                          className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
                         >
-                          {milkShift === 'EVENING' && <Lock className="w-3 h-3" />}
+                          {milkShift === 'EVENING' && <Lock className="w-3.5 h-3.5" />}
                           {t('dashboard', 'evening')}
                         </button>
                       </div>
                       {!autoShiftInfo.isWithinWindow && (
-                        <div className="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-700 font-semibold flex items-center gap-2">
-                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <div className="mt-2.5 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-semibold flex items-center gap-2">
+                          <Lock className="w-4 h-4 shrink-0" />
                           <span>
                             Current time is outside configured shift hours — milk entry is closed. Adjust Shift Timings in Settings if needed.
                           </span>
@@ -1474,7 +1474,7 @@ export default function Dashboard() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'farmerLabel')} (Enter Code & Press Enter)</label>
+                      <label className="block text-sm font-semibold text-gray-700 mb-1.5">{t('dashboard', 'farmerLabel')} (Enter Code &amp; Press Enter)</label>
                       <div className="flex gap-2 items-stretch">
                         <input
                           ref={farmerCodeInputRef}
@@ -1526,7 +1526,7 @@ export default function Dashboard() {
                             handleMilkArrowNav(e, { right: milkQtyInputRef, down: milkQtyInputRef });
                           }}
                           placeholder="Code"
-                          className="w-28 shrink-0 light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-bold"
+                          className="w-32 shrink-0 light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-bold"
                         />
                         <SearchableSelect
                           options={farmerOptionsForMilkEntry}
@@ -1547,9 +1547,9 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-3 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'qtyLabel')}</label>
+                        <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'qtyLabel')}</label>
                         <input
                           ref={milkQtyInputRef}
                           type="text"
@@ -1575,12 +1575,12 @@ export default function Dashboard() {
                             });
                           }}
                           placeholder="0.0"
-                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                          className="mt-1.5 w-full light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-semibold tabular-nums"
                           required
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'fatLabel')}</label>
+                        <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'fatLabel')}</label>
                         <input
                           ref={milkFatInputRef}
                           type="text"
@@ -1602,12 +1602,12 @@ export default function Dashboard() {
                             });
                           }}
                           placeholder="0.0"
-                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                          className="mt-1.5 w-full light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-semibold tabular-nums"
                           required
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'snfLabel')}</label>
+                        <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'snfLabel')}</label>
                         <input
                           ref={milkSnfInputRef}
                           type="text"
@@ -1624,7 +1624,7 @@ export default function Dashboard() {
                             });
                           }}
                           placeholder="0.0"
-                          className="mt-1 w-full light-input rounded-lg text-base py-2.5 px-3 text-center font-mono font-semibold"
+                          className="mt-1.5 w-full light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-semibold tabular-nums"
                         />
                       </div>
                     </div>
@@ -1641,7 +1641,7 @@ export default function Dashboard() {
                         });
                       }}
                       disabled={!autoShiftInfo.isWithinWindow || isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
-                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold text-sm py-3 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold text-base py-3.5 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
                     >
                       {!autoShiftInfo.isWithinWindow
                         ? 'Outside Shift Hours (Entry Closed)'
@@ -1656,17 +1656,17 @@ export default function Dashboard() {
               {/* RIGHT SECTION: Live Entry Preview (Before Saving) */}
               <div className="lg:col-span-6 light-panel rounded-xl p-6 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-4 border-b pb-2">
-                    <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider flex items-center gap-2">
-                      <Calculator className="w-4 h-4 text-[#0052cc]" />
+                  <div className="flex items-center justify-between mb-5 border-b pb-3">
+                    <h3 className="text-base font-extrabold text-[#091e42] uppercase tracking-wider flex items-center gap-2">
+                      <Calculator className="w-5 h-5 text-[#0052cc]" />
                       Entry Preview
                     </h3>
                     <div className="flex items-center gap-2">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
                         {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
                       </span>
                       {foundFarmer && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-gray-100 text-[#091e42] border border-gray-200">
+                        <span className="px-3 py-1 rounded-full text-xs font-bold uppercase bg-gray-100 text-[#091e42] border border-gray-200">
                           {foundFarmer.milkType}
                         </span>
                       )}
@@ -1675,21 +1675,21 @@ export default function Dashboard() {
 
                   {/* Farmer Identity Card */}
                   {foundFarmer ? (
-                    <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between mb-4">
+                    <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-between mb-5">
                       <div>
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Selected Farmer</p>
-                        <p className="text-base font-extrabold text-[#091e42]">
-                          <span className="text-[#0052cc] font-mono mr-1.5">#{foundFarmer.code}</span>
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Selected Farmer</p>
+                        <p className="text-lg font-extrabold text-[#091e42] mt-0.5">
+                          <span className="text-[#0052cc] font-mono mr-2">#{foundFarmer.code}</span>
                           {foundFarmer.name}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Milk Type</p>
-                        <p className="text-xs font-bold text-[#091e42]">{foundFarmer.milkType} MILK</p>
+                        <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Milk Type</p>
+                        <p className="text-sm font-bold text-[#091e42] mt-0.5">{foundFarmer.milkType} MILK</p>
                       </div>
                     </div>
                   ) : (
-                    <div className="p-4 bg-gray-50/70 rounded-xl border border-dashed border-gray-300 text-center text-xs text-gray-400 mb-4">
+                    <div className="p-5 bg-gray-50/70 rounded-xl border border-dashed border-gray-300 text-center text-sm text-gray-500 mb-5">
                       Enter a farmer code or select a farmer on the left to preview live rate &amp; payout before saving.
                     </div>
                   )}
@@ -1698,7 +1698,7 @@ export default function Dashboard() {
                   {foundFarmer && collections.some(
                     (c) => !c.isReversed && c.customerId === foundFarmer.id && c.shift === milkShift && (c.date === todayDateStr || !c.date)
                   ) && (
-                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg font-medium mb-4 flex items-center gap-2">
+                    <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg font-medium mb-5 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                       <span>
                         An entry for <strong>{milkShift}</strong> shift already exists today for <strong>{foundFarmer.name}</strong>.
@@ -1707,22 +1707,22 @@ export default function Dashboard() {
                   )}
 
                   {/* Live Measurements Grid */}
-                  <div className="grid grid-cols-3 gap-3 mb-4">
-                    <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3 text-center">
-                      <p className="text-[10px] font-bold text-gray-500 uppercase">Qty (L)</p>
-                      <p className="text-lg font-black text-[#091e42] font-mono mt-0.5">
+                  <div className="grid grid-cols-3 gap-4 mb-5">
+                    <div className="bg-blue-50/60 border border-blue-200/80 rounded-xl p-4 text-center">
+                      <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">Qty (L)</p>
+                      <p className="text-2xl font-black text-[#091e42] font-mono tabular-nums mt-1">
                         {milkQty ? Number(milkQty).toFixed(1) : '0.0'}
                       </p>
                     </div>
-                    <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3 text-center">
-                      <p className="text-[10px] font-bold text-gray-500 uppercase">FAT %</p>
-                      <p className="text-lg font-black text-amber-700 font-mono mt-0.5">
+                    <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-4 text-center">
+                      <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">FAT %</p>
+                      <p className="text-2xl font-black text-amber-700 font-mono tabular-nums mt-1">
                         {milkFat || '0.0'}%
                       </p>
                     </div>
-                    <div className="bg-purple-50/60 border border-purple-100 rounded-xl p-3 text-center">
-                      <p className="text-[10px] font-bold text-gray-500 uppercase">SNF %</p>
-                      <p className="text-lg font-black text-purple-700 font-mono mt-0.5">
+                    <div className="bg-purple-50/60 border border-purple-200/80 rounded-xl p-4 text-center">
+                      <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">SNF %</p>
+                      <p className="text-2xl font-black text-purple-700 font-mono tabular-nums mt-1">
                         {milkSnf || '0.0'}%
                       </p>
                     </div>
@@ -1730,11 +1730,11 @@ export default function Dashboard() {
                 </div>
 
                 {/* Live Rate & Total Payout Box */}
-                <div className="bg-[#deebff] border border-blue-200 rounded-xl p-4">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 uppercase tracking-wider mb-2">
+                <div className="bg-[#deebff] border border-blue-200 rounded-xl p-5">
+                  <div className="flex items-center justify-between text-xs font-bold text-gray-600 uppercase tracking-wider mb-2.5">
                     <span>Rate / Litre</span>
                     {!foundFarmer ? (
-                      <span className="text-gray-400">Waiting for Farmer</span>
+                      <span className="text-gray-500">Waiting for Farmer</span>
                     ) : liveCalc.isLoading ? (
                       <span className="text-[#0052cc] animate-pulse">Calculating...</span>
                     ) : liveCalc.isUnavailable ? (
@@ -1746,21 +1746,21 @@ export default function Dashboard() {
 
                   <div className="flex items-baseline justify-between">
                     <div>
-                      <span className="text-3xl font-black text-[#0052cc] font-mono">
+                      <span className="text-4xl font-black text-[#0052cc] font-mono tabular-nums">
                         ₹{liveRate.toFixed(2)}
                       </span>
-                      <span className="text-xs text-gray-600 font-semibold ml-1">/ L</span>
+                      <span className="text-sm text-gray-600 font-semibold ml-1">/ L</span>
                     </div>
                     <div className="text-right">
-                      <p className="text-[10px] font-bold text-gray-500 uppercase">Total Payout ({milkQty || 0} L)</p>
-                      <p className="text-2xl font-black text-[#091e42] font-mono">
-                        ₹{liveTotalPayout.toFixed(2)}
+                      <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">Total Payout ({milkQty || 0} L)</p>
+                      <p className="text-3xl font-black text-[#091e42] font-mono tabular-nums mt-0.5">
+                        ₹{liveTotalPayout.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
 
                   {liveCalc.formulaDescription && (
-                    <p className="text-[11px] text-blue-800 font-mono mt-2 pt-2 border-t border-blue-200/80">
+                    <p className="text-xs text-blue-800 font-mono mt-3 pt-2.5 border-t border-blue-200/80">
                       {liveCalc.formulaDescription}
                     </p>
                   )}
