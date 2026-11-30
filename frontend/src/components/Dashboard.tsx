@@ -1772,13 +1772,13 @@ export default function Dashboard() {
             {/* BOTTOM SECTION: Today's Particular Shift Entries */}
             <div className="light-panel rounded-xl p-6">
               <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 mb-4 pb-3 border-b">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h3 className="text-base font-extrabold text-[#091e42] uppercase tracking-wider">
                     {milkShiftFilter === 'CURRENT'
                       ? `Today's ${milkShift === 'MORNING' ? 'Morning' : 'Evening'} Shift Entries`
                       : t('dashboard', 'todaysMilkLog')}
                   </h3>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
                     {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
                   </span>
                 </div>
@@ -1846,62 +1846,62 @@ export default function Dashboard() {
               </div>
               
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
-                <div className="bg-slate-50/80 border border-slate-200 px-4 py-3.5 rounded-xl flex items-center justify-between">
+                <div className="bg-slate-50/80 border border-slate-200 px-4 py-4 rounded-xl flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Entries</p>
-                    <p className="text-xl font-black text-[#091e42] tabular-nums mt-0.5">{activeDisplayCollections.length}</p>
+                    <p className="text-xs text-gray-500 font-bold uppercase tracking-wider">Entries</p>
+                    <p className="text-2xl font-black text-[#091e42] tabular-nums mt-0.5">{activeDisplayCollections.length}</p>
                   </div>
-                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600">
-                    <Users className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-600">
+                    <Users className="w-5 h-5" />
                   </div>
                 </div>
-                <div className="bg-blue-50/70 border border-blue-200/80 px-4 py-3.5 rounded-xl flex items-center justify-between">
+                <div className="bg-blue-50/70 border border-blue-200/80 px-4 py-4 rounded-xl flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] text-blue-700/80 font-bold uppercase tracking-wider">Total Litres</p>
-                    <p className="text-xl font-black text-blue-700 tabular-nums mt-0.5">{milkTotalLitres.toFixed(1)} L</p>
+                    <p className="text-xs text-blue-700/80 font-bold uppercase tracking-wider">Total Litres</p>
+                    <p className="text-2xl font-black text-blue-700 tabular-nums mt-0.5">{milkTotalLitres.toFixed(1)} L</p>
                   </div>
-                  <div className="w-9 h-9 rounded-lg bg-white border border-blue-200 flex items-center justify-center text-blue-600">
-                    <Milk className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-lg bg-white border border-blue-200 flex items-center justify-center text-blue-600">
+                    <Milk className="w-5 h-5" />
                   </div>
                 </div>
-                <div className="bg-amber-50/70 border border-amber-200/80 px-4 py-3.5 rounded-xl flex items-center justify-between">
+                <div className="bg-amber-50/70 border border-amber-200/80 px-4 py-4 rounded-xl flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] text-amber-800/80 font-bold uppercase tracking-wider">Avg FAT / SNF</p>
-                    <p className="text-xl font-black text-amber-700 tabular-nums mt-0.5">{milkAvgFat}% / {milkAvgSnf}%</p>
+                    <p className="text-xs text-amber-800/80 font-bold uppercase tracking-wider">Avg FAT / SNF</p>
+                    <p className="text-2xl font-black text-amber-700 tabular-nums mt-0.5">{milkAvgFat}% / {milkAvgSnf}%</p>
                   </div>
-                  <div className="w-9 h-9 rounded-lg bg-white border border-amber-200 flex items-center justify-center text-amber-600">
-                    <Calculator className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-lg bg-white border border-amber-200 flex items-center justify-center text-amber-600">
+                    <Calculator className="w-5 h-5" />
                   </div>
                 </div>
-                <div className="bg-emerald-50/70 border border-emerald-200/80 px-4 py-3.5 rounded-xl flex items-center justify-between">
+                <div className="bg-emerald-50/70 border border-emerald-200/80 px-4 py-4 rounded-xl flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] text-emerald-800/80 font-bold uppercase tracking-wider">Total Valuation</p>
-                    <p className="text-xl font-black text-emerald-700 tabular-nums mt-0.5">
+                    <p className="text-xs text-emerald-800/80 font-bold uppercase tracking-wider">Total Valuation</p>
+                    <p className="text-2xl font-black text-emerald-700 tabular-nums mt-0.5">
                       ₹{milkTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
-                  <div className="w-9 h-9 rounded-lg bg-white border border-emerald-200 flex items-center justify-center text-emerald-600">
-                    <Coins className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-lg bg-white border border-emerald-200 flex items-center justify-center text-emerald-600">
+                    <Coins className="w-5 h-5" />
                   </div>
                 </div>
               </div>
 
               <div className="rounded-xl border border-gray-300 overflow-hidden bg-white shadow-xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse [&_th]:border-r [&_th]:border-gray-200 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-gray-200 [&_td:last-child]:border-r-0">
+                  <table className="w-full text-left text-sm border-collapse [&_th]:border-r [&_th]:border-gray-200 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-gray-200 [&_td:last-child]:border-r-0">
                     <thead>
-                      <tr className="bg-slate-100/90 border-b border-gray-300 text-gray-600 font-bold uppercase text-[10px] tracking-wider">
-                        <th className="py-3 px-3 w-12 text-center">#</th>
-                        <th className="py-3 px-3 w-20">{t('dashboard', 'code')}</th>
-                        <th className="py-3 px-3 min-w-[160px]">{t('dashboard', 'name')}</th>
-                        <th className="py-3 px-3 w-24 text-center">{t('dashboard', 'milkLabel')}</th>
-                        <th className="py-3 px-3 w-24 text-center">{t('dashboard', 'shift')}</th>
-                        <th className="py-3 px-3 w-24 text-right">{t('dashboard', 'qtyL')}</th>
-                        <th className="py-3 px-3 w-20 text-right">{t('dashboard', 'fatLabel')}</th>
-                        <th className="py-3 px-3 w-20 text-right">{t('dashboard', 'snfLabel')}</th>
-                        <th className="py-3 px-3 w-28 text-right">{t('dashboard', 'rate')}</th>
-                        <th className="py-3 px-3 w-32 text-right">{t('dashboard', 'total')}</th>
-                        <th className="py-3 px-3 w-24 text-center">Actions</th>
+                      <tr className="bg-slate-100/90 border-b border-gray-300 text-gray-600 font-bold uppercase text-xs tracking-wider">
+                        <th className="py-3.5 px-4 w-12 text-center">#</th>
+                        <th className="py-3.5 px-4 w-24">{t('dashboard', 'code')}</th>
+                        <th className="py-3.5 px-4 min-w-[180px]">{t('dashboard', 'name')}</th>
+                        <th className="py-3.5 px-4 w-28 text-center">{t('dashboard', 'milkLabel')}</th>
+                        <th className="py-3.5 px-4 w-28 text-center">{t('dashboard', 'shift')}</th>
+                        <th className="py-3.5 px-4 w-28 text-right">{t('dashboard', 'qtyL')}</th>
+                        <th className="py-3.5 px-4 w-24 text-right">{t('dashboard', 'fatLabel')}</th>
+                        <th className="py-3.5 px-4 w-24 text-right">{t('dashboard', 'snfLabel')}</th>
+                        <th className="py-3.5 px-4 w-28 text-right">{t('dashboard', 'rate')}</th>
+                        <th className="py-3.5 px-4 w-36 text-right">{t('dashboard', 'total')}</th>
+                        <th className="py-3.5 px-4 w-24 text-center">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 text-gray-700">
@@ -1909,7 +1909,7 @@ export default function Dashboard() {
                         <TableSkeleton rows={5} cols={11} />
                       ) : displayCollections.length === 0 ? (
                         <tr>
-                          <td colSpan={11} className="py-10 text-center text-gray-400 text-xs">
+                          <td colSpan={11} className="py-12 text-center text-gray-400 text-sm">
                             {milkShiftFilter === 'CURRENT'
                               ? `No entries recorded yet for ${milkShift === 'MORNING' ? 'Morning' : 'Evening'} shift.`
                               : t('dashboard', 'noEntriesToday')}
@@ -1917,31 +1917,31 @@ export default function Dashboard() {
                         </tr>
                       ) : paginateItems(displayCollections, milkPage, milkPageSize).map((c, idx) => (
                         <tr key={c.id} className={`even:bg-slate-50/50 hover:bg-blue-50/40 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
-                          <td className="py-3 px-3 text-center text-[11px] font-mono text-gray-400 tabular-nums">
+                          <td className="py-3.5 px-4 text-center text-xs font-mono text-gray-400 tabular-nums">
                             {(milkPage - 1) * milkPageSize + idx + 1}
                           </td>
-                          <td className="py-3 px-3">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-[#0052cc] border border-blue-200/70 font-mono font-bold text-[11px]">
+                          <td className="py-3.5 px-4">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 text-[#0052cc] border border-blue-200/70 font-mono font-bold text-xs">
                               #{c.customerCode}
                             </span>
                           </td>
-                          <td className="py-3 px-3 font-semibold text-[#091e42]">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                          <td className="py-3.5 px-4 font-semibold text-[#091e42] text-sm">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className={c.isReversed ? 'line-through text-gray-400' : ''}>{c.customerName}</span>
                               {c.isReversed && (
-                                <span className="px-1.5 py-0.5 bg-red-100 text-red-700 text-[9px] font-black rounded uppercase">
+                                <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded uppercase">
                                   Reversed
                                 </span>
                               )}
                               {c.isCorrected && !c.isReversed && (
-                                <span className="px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[9px] font-black rounded uppercase">
+                                <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-black rounded uppercase">
                                   Corrected
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-center">
-                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
+                          <td className="py-3.5 px-4 text-center">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold uppercase border ${
                               c.milkType === 'BUFFALO'
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200/70'
                                 : 'bg-slate-100 text-slate-700 border-slate-200'
@@ -1949,8 +1949,8 @@ export default function Dashboard() {
                               {c.milkType}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-center">
-                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                          <td className="py-3.5 px-4 text-center">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border ${
                               c.shift === 'MORNING'
                                 ? 'bg-orange-50 text-orange-700 border-orange-200/70'
                                 : 'bg-blue-50 text-blue-700 border-blue-200/70'
@@ -1958,31 +1958,31 @@ export default function Dashboard() {
                               {c.shift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-semibold text-[#091e42] tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#091e42] tabular-nums">
                             {Number(c.quantity || 0).toFixed(1)} L
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-amber-700 font-semibold tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-amber-700 font-semibold tabular-nums">
                             {Number(c.fat || 0).toFixed(1)}%
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-purple-700 font-semibold tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-purple-700 font-semibold tabular-nums">
                             {Number(c.snf || 0).toFixed(1)}%
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-medium text-gray-700 tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono font-medium text-gray-700 tabular-nums">
                             ₹{Number(c.rate || 0).toFixed(2)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-[#091e42] tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-[#091e42] tabular-nums">
                             <span className={c.isReversed ? 'line-through text-red-700/60' : ''}>
                               ₹{Number(c.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 onClick={() => setSnapshotEntry(c)}
                                 title="View Calculation Snapshot"
                                 className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
                               >
-                                <FileText className="w-3.5 h-3.5" />
+                                <FileText className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => openMilkReceipt(c)}
@@ -1990,7 +1990,7 @@ export default function Dashboard() {
                                 disabled={c.isReversed}
                                 className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 disabled:opacity-30 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
                               >
-                                <Printer className="w-3.5 h-3.5" />
+                                <Printer className="w-4 h-4" />
                               </button>
                             </div>
                           </td>
@@ -1999,26 +1999,26 @@ export default function Dashboard() {
                     </tbody>
                     {displayCollections.length > 0 && (
                       <tfoot>
-                        <tr className="bg-slate-50 border-t-2 border-gray-200 font-bold text-xs text-[#091e42]">
-                          <td colSpan={5} className="py-3 px-3 text-right text-[11px] uppercase tracking-wider text-gray-500">
+                        <tr className="bg-slate-50 border-t-2 border-gray-200 font-bold text-sm text-[#091e42]">
+                          <td colSpan={5} className="py-3.5 px-4 text-right text-xs uppercase tracking-wider text-gray-600">
                             Shift Total ({activeDisplayCollections.length} {activeDisplayCollections.length === 1 ? 'entry' : 'entries'})
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-blue-700 tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-blue-700 tabular-nums">
                             {milkTotalLitres.toFixed(1)} L
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-amber-700 tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-amber-700 tabular-nums">
                             {milkAvgFat}%
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-purple-700 tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-purple-700 tabular-nums">
                             {milkAvgSnf}%
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-gray-400">
+                          <td className="py-3.5 px-4 text-right font-mono text-gray-400">
                             —
                           </td>
-                          <td className="py-3 px-3 text-right font-mono text-emerald-700 font-black tabular-nums">
+                          <td className="py-3.5 px-4 text-right font-mono text-emerald-700 font-black tabular-nums">
                             ₹{milkTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
-                          <td className="py-3 px-3" />
+                          <td className="py-3.5 px-4" />
                         </tr>
                       </tfoot>
                     )}
