@@ -55,6 +55,7 @@ import {
   FileText,
   Clock,
   Lock,
+  Package,
 } from 'lucide-react';
 
 const formatAutoDecimal = (raw: string, prev: string): string => {
@@ -438,7 +439,10 @@ export default function Dashboard() {
   const [advCustomerId, setAdvCustomerId] = useState('');
   const [advAmount, setAdvAmount] = useState('');
 
-  // 9. TABLE PAGINATION STATES
+  // 9. TABLE PAGINATION & FEED SUB-TAB STATES
+  const [feedSubTab, setFeedSubTab] = useState<'sales' | 'purchases' | 'dealers'>('sales');
+  const [purchasesPage, setPurchasesPage] = useState(1);
+  const [purchasesPageSize, setPurchasesPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [overviewMilkPage, setOverviewMilkPage] = useState(1);
   const [overviewMilkPageSize, setOverviewMilkPageSize] = useState(() => getResponsivePageSize(10, 5));
   const [milkPage, setMilkPage] = useState(1);
@@ -2150,137 +2154,366 @@ export default function Dashboard() {
             4. FEED SALES & INVENTORY
         ══════════════════════════════════════════════════════════════ */}
         {dbTab === 'feed' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-
-            {/* Sell Feed Form */}
-            <div className="lg:col-span-4 light-panel rounded-xl p-6 self-start space-y-4">
-              <div className="flex justify-between items-center mb-2 border-b pb-2">
-                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('dashboard', 'sellFeedToFarmer')}</h3>
-                <div className="flex gap-2">
-                  <button onClick={() => setDealerModalOpen(true)} className="text-[10px] bg-gray-100 hover:bg-gray-200 text-[#091e42] font-bold px-2 py-1 rounded cursor-pointer">
-                    {t('dashboard', 'addDealer')}
-                  </button>
-                  <button onClick={() => setPurchaseModalOpen(true)} className="text-[10px] bg-[#deebff] hover:bg-blue-100 text-[#0052cc] font-bold px-2 py-1 rounded cursor-pointer">
-                    {t('dashboard', 'addPurchase')}
-                  </button>
+          <div className="space-y-6">
+            {/* Top KPI Summary Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="light-panel rounded-xl p-4 flex items-center justify-between border-l-4 border-l-[#0052cc]">
+                <div>
+                  <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Feed Sales</p>
+                  <p className="text-xl font-extrabold text-[#091e42] mt-0.5">{sales.length} Sales</p>
+                  <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
+                    Credit Due: ₹{sales.reduce((acc, s) => acc + Number(s.pendingAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
                 </div>
+                <ShoppingBag className="w-7 h-7 text-[#0052cc]/70" />
               </div>
 
-              <form onSubmit={handleFeedSaleSubmit} className="space-y-4">
+              <div className="light-panel rounded-xl p-4 flex items-center justify-between border-l-4 border-l-emerald-500">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'farmerLabel')}</label>
-                  <SearchableSelect
-                    options={farmerOptionsForId}
-                    value={saleFarmerId}
-                    onChange={(val) => setSaleFarmerId(val)}
-                    placeholder={t('dashboard', 'chooseFarmer')}
-                    required
+                  <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Available Stock</p>
+                  <p className="text-xl font-extrabold text-[#091e42] mt-0.5">
+                    {availablePurchases.reduce((acc, p) => acc + Number(p.remainingQuantity || 0), 0)} Bags
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                    {availablePurchases.length} active batch{availablePurchases.length === 1 ? '' : 'es'} ({outOfStockPurchases.length} out of stock)
+                  </p>
+                </div>
+                <Package className="w-7 h-7 text-emerald-600/70" />
+              </div>
+
+              <div className="light-panel rounded-xl p-4 flex items-center justify-between border-l-4 border-l-indigo-500">
+                <div>
+                  <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Feed Dealers</p>
+                  <p className="text-xl font-extrabold text-[#091e42] mt-0.5">
+                    {dealers.filter((d) => d.isActive).length} Active
+                  </p>
+                  <p className="text-[11px] text-gray-500 font-medium mt-0.5">
+                    {dealers.length} total registered supplier{dealers.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <Users className="w-7 h-7 text-indigo-500/70" />
+              </div>
+            </div>
+
+            {/* Section Switcher Tabs */}
+            <div className="bg-white border border-gray-200 rounded-xl p-1.5 inline-flex flex-wrap gap-1.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setFeedSubTab('sales')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
+                  feedSubTab === 'sales'
+                    ? 'bg-[#0052cc] text-white shadow-xs'
+                    : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Sell Feed &amp; Sales History</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedSubTab('purchases')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
+                  feedSubTab === 'purchases'
+                    ? 'bg-[#0052cc] text-white shadow-xs'
+                    : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>Feed Purchases &amp; Stock</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFeedSubTab('dealers')}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-2 ${
+                  feedSubTab === 'dealers'
+                    ? 'bg-[#0052cc] text-white shadow-xs'
+                    : 'text-gray-600 hover:bg-gray-100'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Feed Dealers</span>
+              </button>
+            </div>
+
+            {/* ── SECTION 1: SELL FEED & SALES HISTORY ── */}
+            {feedSubTab === 'sales' && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Sell Feed Form */}
+                <div className="lg:col-span-4 light-panel rounded-xl p-6 self-start space-y-4">
+                  <div className="border-b pb-3">
+                    <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('dashboard', 'sellFeedToFarmer')}</h3>
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      Issue feed bags from active stock to a farmer on cash or credit.
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleFeedSaleSubmit} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'farmerLabel')}</label>
+                      <SearchableSelect
+                        options={farmerOptionsForId}
+                        value={saleFarmerId}
+                        onChange={(val) => setSaleFarmerId(val)}
+                        placeholder={t('dashboard', 'chooseFarmer')}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'selectFeedBatch')}</label>
+                      <SearchableSelect
+                        options={feedBatchOptions}
+                        value={salePurchaseId}
+                        onChange={(val) => setSalePurchaseId(val)}
+                        placeholder={t('dashboard', 'chooseBatch')}
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'quantityBags')}</label>
+                        <input type="number" value={saleQty} onChange={(e) => setSaleQty(e.target.value)} className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2.5 text-center" required />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'amountPaid')}</label>
+                        <input type="number" value={salePaidAmount} onChange={(e) => setSalePaidAmount(e.target.value)} disabled={saleCredit} className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2.5 text-center disabled:opacity-50" required />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 py-1">
+                      <input type="checkbox" id="saleCredit" checked={saleCredit} onChange={(e) => setSaleCredit(e.target.checked)} className="rounded border-gray-300 accent-[#0052cc]" />
+                      <label htmlFor="saleCredit" className="text-xs font-medium text-gray-500">{t('dashboard', 'bookOnCredit')}</label>
+                    </div>
+
+                    <button type="submit" className="w-full bg-[#0052cc] hover:bg-[#0747a6] text-white font-bold text-xs py-2.5 rounded-lg transition shadow-md cursor-pointer">
+                      {t('dashboard', 'recordFeedSale')}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Sales History */}
+                <div className="lg:col-span-8 light-panel rounded-xl p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('dashboard', 'feedSalesHistory')}</h3>
+                      <p className="text-[11px] text-gray-500 mt-0.5">All feed sales issued to farmers with payment mode and printable slips.</p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
+                          <th className="py-2.5">{t('dashboard', 'date')}</th>
+                          <th className="py-2.5">{t('dashboard', 'farmerLabel')}</th>
+                          <th className="py-2.5">{t('dashboard', 'feed')}</th>
+                          <th className="py-2.5">{t('dashboard', 'qty')}</th>
+                          <th className="py-2.5 text-right">{t('dashboard', 'total')}</th>
+                          <th className="py-2.5 text-center">{t('dashboard', 'mode')}</th>
+                          <th className="py-2.5 text-right">Slip</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200 text-gray-700">
+                        {feedStatus === 'loading' && sales.length === 0 ? (
+                          <TableSkeleton rows={4} cols={7} />
+                        ) : sales.length === 0 ? (
+                          <tr><td colSpan={7} className="py-8 text-center text-gray-400">{t('dashboard', 'noSalesRecorded')}</td></tr>
+                        ) : paginateItems(sales, salesPage, salesPageSize).map((s) => (
+                          <tr key={s.id} className="hover:bg-gray-50">
+                            <td className="py-2.5 font-medium text-gray-500">
+                              {s.saleDate ? s.saleDate.split('T')[0] : '—'}
+                            </td>
+                            <td className="py-2.5 font-semibold text-[#091e42]">
+                              {s.customer?.name ?? '—'} <span className="text-gray-400">({s.customer?.code ?? '—'})</span>
+                            </td>
+                            <td className="py-2.5 text-gray-700">{s.foodPurchase?.foodName ?? '—'}</td>
+                            <td className="py-2.5 font-mono">{s.quantity}</td>
+                            <td className="py-2.5 text-right font-mono text-[#091e42]">
+                              <div className="font-bold">₹{s.totalAmount?.toFixed(2) ?? '0.00'}</div>
+                              {!s.isCashPayment && s.pendingAmount > 0 && (
+                                <div className="text-[10px] text-amber-600 font-semibold">Bal: ₹{s.pendingAmount.toFixed(2)}</div>
+                              )}
+                            </td>
+                            <td className="py-2.5 text-center">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${s.isCashPayment ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                                {s.isCashPayment ? t('dashboard', 'paid') : t('dashboard', 'credit')}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <button onClick={() => openFeedReceipt(s)} title="Print Feed Slip" className="p-1 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 rounded transition cursor-pointer">
+                                <Printer className="w-3.5 h-3.5 inline" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationControls
+                    page={salesPage}
+                    totalItems={sales.length}
+                    pageSize={salesPageSize}
+                    onPageChange={setSalesPage}
+                    onPageSizeChange={(size) => {
+                      setSalesPageSize(size);
+                      setSalesPage(1);
+                    }}
+                    itemLabel="sales"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* ── SECTION 2: FEED PURCHASES & STOCK ── */}
+            {feedSubTab === 'purchases' && (
+              <div className="space-y-6">
+                <div className="light-panel rounded-xl p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Feed Purchases &amp; Active Inventory</h3>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        Bulk feed batches purchased from dealers, current remaining bags, and buy/sell rates.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseModalOpen(true)}
+                      className="px-3.5 py-2 bg-[#0052cc] hover:bg-[#0747a6] text-white text-xs font-bold rounded-lg transition shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t('dashboard', 'addPurchase')}</span>
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
+                          <th className="py-2.5">Date</th>
+                          <th className="py-2.5">Feed Name</th>
+                          <th className="py-2.5">Dealer</th>
+                          <th className="py-2.5 text-center">Stock (Rem / Total)</th>
+                          <th className="py-2.5 text-right">Buy / Sell Rate</th>
+                          <th className="py-2.5 text-right">Total / Due</th>
+                          <th className="py-2.5 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200 text-gray-700">
+                        {feedStatus === 'loading' && purchases.length === 0 ? (
+                          <TableSkeleton rows={4} cols={7} />
+                        ) : purchases.length === 0 ? (
+                          <tr><td colSpan={7} className="py-8 text-center text-gray-400">No feed purchases recorded yet</td></tr>
+                        ) : paginateItems(purchases, purchasesPage, purchasesPageSize).map((p) => {
+                          const inStock = Number(p.remainingQuantity) > 0;
+                          return (
+                            <tr key={p.id} className="hover:bg-gray-50">
+                              <td className="py-2.5 font-medium text-gray-500">
+                                {p.purchaseDate ? String(p.purchaseDate).split('T')[0] : '—'}
+                              </td>
+                              <td className="py-2.5 font-semibold text-[#091e42]">{p.foodName}</td>
+                              <td className="py-2.5 text-gray-600">{p.dealer?.name ?? '—'}</td>
+                              <td className="py-2.5 text-center font-mono">
+                                <span className={`font-bold ${inStock ? 'text-emerald-700' : 'text-gray-400'}`}>
+                                  {p.remainingQuantity}
+                                </span>
+                                <span className="text-gray-400"> / {p.quantity}</span>
+                              </td>
+                              <td className="py-2.5 text-right font-mono text-gray-600">
+                                ₹{Number(p.buyRate).toFixed(2)} / <strong className="text-[#091e42]">₹{Number(p.sellRate).toFixed(2)}</strong>
+                              </td>
+                              <td className="py-2.5 text-right font-mono">
+                                <div className="font-bold text-[#091e42]">₹{Number(p.totalAmount).toFixed(2)}</div>
+                                {Number(p.pendingAmount) > 0 && (
+                                  <div className="text-[10px] text-amber-600 font-semibold">Due: ₹{Number(p.pendingAmount).toFixed(2)}</div>
+                                )}
+                              </td>
+                              <td className="py-2.5 text-center">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${inStock ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+                                  {inStock ? 'In Stock' : 'Sold Out'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationControls
+                    page={purchasesPage}
+                    totalItems={purchases.length}
+                    pageSize={purchasesPageSize}
+                    onPageChange={setPurchasesPage}
+                    onPageSizeChange={(size) => {
+                      setPurchasesPageSize(size);
+                      setPurchasesPage(1);
+                    }}
+                    itemLabel="purchases"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">{t('dashboard', 'selectFeedBatch')}</label>
-                  <SearchableSelect
-                    options={feedBatchOptions}
-                    value={salePurchaseId}
-                    onChange={(val) => setSalePurchaseId(val)}
-                    placeholder={t('dashboard', 'chooseBatch')}
-                    required
+                {/* Out of Stock Batches */}
+                <div className="light-panel rounded-xl p-6">
+                  <div className="mb-4 border-b pb-3">
+                    <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Out-of-Stock Batches</h3>
+                    <p className="text-[11px] text-gray-500 mt-0.5">Completed batches where all bags have been sold.</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
+                          <th className="py-2.5">Feed</th>
+                          <th className="py-2.5">Dealer</th>
+                          <th className="py-2.5">Purchased Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200 text-gray-700">
+                        {outOfStockPurchases.length === 0 ? (
+                          <tr><td colSpan={3} className="py-8 text-center text-gray-400">No out-of-stock batches</td></tr>
+                        ) : paginateItems(outOfStockPurchases, outOfStockPage, outOfStockPageSize).map((p) => (
+                          <tr key={p.id} className="hover:bg-gray-50 opacity-70">
+                            <td className="py-2.5 font-semibold text-[#091e42]">{p.foodName}</td>
+                            <td className="py-2.5 text-gray-500">{p.dealer?.name ?? '—'}</td>
+                            <td className="py-2.5 font-mono">{p.quantity}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <PaginationControls
+                    page={outOfStockPage}
+                    totalItems={outOfStockPurchases.length}
+                    pageSize={outOfStockPageSize}
+                    onPageChange={setOutOfStockPage}
+                    onPageSizeChange={(size) => {
+                      setOutOfStockPageSize(size);
+                      setOutOfStockPage(1);
+                    }}
+                    itemLabel="batches"
                   />
                 </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'quantityBags')}</label>
-                    <input type="number" value={saleQty} onChange={(e) => setSaleQty(e.target.value)} className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2.5 text-center" required />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'amountPaid')}</label>
-                    <input type="number" value={salePaidAmount} onChange={(e) => setSalePaidAmount(e.target.value)} disabled={saleCredit} className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2.5 text-center disabled:opacity-50" required />
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 py-1">
-                  <input type="checkbox" id="saleCredit" checked={saleCredit} onChange={(e) => setSaleCredit(e.target.checked)} className="rounded border-gray-300 accent-[#0052cc]" />
-                  <label htmlFor="saleCredit" className="text-xs font-medium text-gray-500">{t('dashboard', 'bookOnCredit')}</label>
-                </div>
-
-                <button type="submit" className="w-full bg-[#0052cc] hover:bg-[#0747a6] text-white font-bold text-xs py-2.5 rounded-lg transition shadow-md cursor-pointer">
-                  {t('dashboard', 'recordFeedSale')}
-                </button>
-              </form>
-            </div>
-
-            {/* Sales History */}
-            <div className="lg:col-span-8 light-panel rounded-xl p-6">
-              <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">{t('dashboard', 'feedSalesHistory')}</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
-                      <th className="py-2.5">{t('dashboard', 'date')}</th>
-                      <th className="py-2.5">{t('dashboard', 'farmerLabel')}</th>
-                      <th className="py-2.5">{t('dashboard', 'feed')}</th>
-                      <th className="py-2.5">{t('dashboard', 'qty')}</th>
-                      <th className="py-2.5 text-right">{t('dashboard', 'total')}</th>
-                      <th className="py-2.5 text-center">{t('dashboard', 'mode')}</th>
-                      <th className="py-2.5 text-right">Slip</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 text-gray-700">
-                    {feedStatus === 'loading' && sales.length === 0 ? (
-                      <TableSkeleton rows={4} cols={7} />
-                    ) : sales.length === 0 ? (
-                      <tr><td colSpan={7} className="py-8 text-center text-gray-400">{t('dashboard', 'noSalesRecorded')}</td></tr>
-                    ) : paginateItems(sales, salesPage, salesPageSize).map((s) => (
-                      <tr key={s.id} className="hover:bg-gray-50">
-                        <td className="py-2.5 font-medium text-gray-500">
-                          {s.saleDate ? s.saleDate.split('T')[0] : '—'}
-                        </td>
-                        <td className="py-2.5 font-semibold text-[#091e42]">
-                          {s.customer?.name ?? '—'} <span className="text-gray-400">({s.customer?.code ?? '—'})</span>
-                        </td>
-                        <td className="py-2.5 text-gray-700">{s.foodPurchase?.foodName ?? '—'}</td>
-                        <td className="py-2.5 font-mono">{s.quantity}</td>
-                        <td className="py-2.5 text-right font-mono text-[#091e42]">
-                          <div className="font-bold">₹{s.totalAmount?.toFixed(2) ?? '0.00'}</div>
-                          {!s.isCashPayment && s.pendingAmount > 0 && (
-                            <div className="text-[10px] text-amber-600 font-semibold">Bal: ₹{s.pendingAmount.toFixed(2)}</div>
-                          )}
-                        </td>
-                        <td className="py-2.5 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${s.isCashPayment ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                            {s.isCashPayment ? t('dashboard', 'paid') : t('dashboard', 'credit')}
-                          </span>
-                        </td>
-                        <td className="py-2.5 text-right">
-                          <button onClick={() => openFeedReceipt(s)} title="Print Feed Slip" className="p-1 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 rounded transition cursor-pointer">
-                            <Printer className="w-3.5 h-3.5 inline" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               </div>
-              <PaginationControls
-                page={salesPage}
-                totalItems={sales.length}
-                pageSize={salesPageSize}
-                onPageChange={setSalesPage}
-                onPageSizeChange={(size) => {
-                  setSalesPageSize(size);
-                  setSalesPage(1);
-                }}
-                itemLabel="sales"
-              />
-            </div>
+            )}
 
-            {/* Dealers & Inventory Views */}
-            <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Dealers List */}
+            {/* ── SECTION 3: FEED DEALERS ── */}
+            {feedSubTab === 'dealers' && (
               <div className="light-panel rounded-xl p-6">
-                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">Dealer Management</h3>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Dealer Management</h3>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Add and manage cattle feed suppliers from whom your dairy purchases stock.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDealerModalOpen(true)}
+                    className="px-3.5 py-2 bg-[#0052cc] hover:bg-[#0747a6] text-white text-xs font-bold rounded-lg transition shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('dashboard', 'addDealer')}</span>
+                  </button>
+                </div>
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
@@ -2288,21 +2521,27 @@ export default function Dashboard() {
                         <th className="py-2.5">Code</th>
                         <th className="py-2.5">Name</th>
                         <th className="py-2.5">Phone</th>
+                        <th className="py-2.5">Address</th>
+                        <th className="py-2.5 text-center">Status</th>
                         <th className="py-2.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 text-gray-700">
                       {feedStatus === 'loading' && dealers.length === 0 ? (
-                        <TableSkeleton rows={3} cols={4} />
+                        <TableSkeleton rows={3} cols={6} />
                       ) : dealers.length === 0 ? (
-                        <tr><td colSpan={4} className="py-8 text-center text-gray-400">No dealers added</td></tr>
+                        <tr><td colSpan={6} className="py-8 text-center text-gray-400">No dealers added</td></tr>
                       ) : paginateItems(dealers, dealersPage, dealersPageSize).map((d) => (
-                        <tr key={d.id} className={`hover:bg-gray-50 ${!d.isActive ? 'opacity-50' : ''}`}>
-                          <td className="py-2.5 font-bold text-[#0052cc]">
-                            {d.code} {!d.isActive && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded ml-1">Inactive</span>}
-                          </td>
+                        <tr key={d.id} className={`hover:bg-gray-50 ${!d.isActive ? 'opacity-60' : ''}`}>
+                          <td className="py-2.5 font-bold text-[#0052cc]">{d.code}</td>
                           <td className="py-2.5 font-semibold text-[#091e42]">{d.name}</td>
-                          <td className="py-2.5 text-gray-500">{d.phone}</td>
+                          <td className="py-2.5 text-gray-500 font-mono">{d.phone}</td>
+                          <td className="py-2.5 text-gray-500">{d.address || '—'}</td>
+                          <td className="py-2.5 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${d.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                              {d.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
                           <td className="py-2.5 text-right space-x-2">
                             <button onClick={() => handleEditDealerClick(d)} className="text-blue-600 hover:text-blue-800 font-semibold text-[11px] cursor-pointer">Edit</button>
                             <button onClick={() => handleToggleDealer(d.id)} className={`${d.isActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer`}>
@@ -2326,46 +2565,7 @@ export default function Dashboard() {
                   itemLabel="dealers"
                 />
               </div>
-
-              {/* Out of Stock inventory */}
-              <div className="light-panel rounded-xl p-6">
-                <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider mb-4 border-b pb-2">Out-of-Stock Batches</h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
-                        <th className="py-2.5">Feed</th>
-                        <th className="py-2.5">Dealer</th>
-                        <th className="py-2.5">Purchased Qty</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 text-gray-700">
-                      {outOfStockPurchases.length === 0 ? (
-                        <tr><td colSpan={3} className="py-8 text-center text-gray-400">No out-of-stock batches</td></tr>
-                      ) : paginateItems(outOfStockPurchases, outOfStockPage, outOfStockPageSize).map((p) => (
-                        <tr key={p.id} className="hover:bg-gray-50 opacity-60">
-                          <td className="py-2.5 font-semibold text-[#091e42]">{p.foodName}</td>
-                          <td className="py-2.5 text-gray-500">{p.dealer?.name ?? '—'}</td>
-                          <td className="py-2.5 font-mono">{p.quantity}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <PaginationControls
-                  page={outOfStockPage}
-                  totalItems={outOfStockPurchases.length}
-                  pageSize={outOfStockPageSize}
-                  onPageChange={setOutOfStockPage}
-                  onPageSizeChange={(size) => {
-                    setOutOfStockPageSize(size);
-                    setOutOfStockPage(1);
-                  }}
-                  itemLabel="batches"
-                />
-              </div>
-            </div>
-
+            )}
           </div>
         )}
 
