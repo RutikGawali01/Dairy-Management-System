@@ -91,9 +91,13 @@ export default function Dashboard() {
 
   const collections = useMilkStore((state) => state.collections);
   const history = useMilkStore((state) => state.history);
+  const pendingQueue = useMilkStore((state) => state.pendingQueue);
   const fetchCollections = useMilkStore((state) => state.fetchCollections);
   const fetchHistory = useMilkStore((state) => state.fetchHistory);
   const addCollectionEntry = useMilkStore((state) => state.createCollectionEntry);
+  const enqueueCollectionEntry = useMilkStore((state) => state.enqueueCollectionEntry);
+  const retryQueuedEntry = useMilkStore((state) => state.retryQueuedEntry);
+  const dismissFailedEntry = useMilkStore((state) => state.dismissFailedEntry);
   const milkStatus = useMilkStore((state) => state.status);
   const milkError = useMilkStore((state) => state.error);
 
@@ -263,7 +267,6 @@ export default function Dashboard() {
   const [farmerErrorMsg, setFarmerErrorMsg] = useState('');
   const [isSubmittingFarmer, setIsSubmittingFarmer] = useState(false);
   const [editFarmerId, setEditFarmerId] = useState<string | null>(null);
-  const [isSubmittingMilk, setIsSubmittingMilk] = useState(false);
 
   // 2. ADD DEALER STATE
   const [dName, setDName] = useState('');
@@ -518,7 +521,19 @@ export default function Dashboard() {
     new Decimal(0)
   ).toNumber();
 
-  const foundFarmer = farmers.find(f => f.code === Number(selectedFarmerCode));
+  const activeFarmersByCode = useMemo(() => {
+    const map = new Map<string, (typeof farmers)[number]>();
+    for (const f of farmers) {
+      if (f.isActive) {
+        map.set(String(f.code), f);
+      }
+    }
+    return map;
+  }, [farmers]);
+
+  const foundFarmer = selectedFarmerCode
+    ? activeFarmersByCode.get(String(selectedFarmerCode)) ?? farmers.find(f => f.code === Number(selectedFarmerCode))
+    : undefined;
 
   const liveCalc = useLiveRateCalculator({
     milkType: (foundFarmer?.milkType as any) || 'COW',
@@ -824,7 +839,6 @@ export default function Dashboard() {
 
   const handleMilkEntrySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmittingMilk) return;
 
     setMilkSuccessMsg('');
     setMilkErrorMsg('');
@@ -864,37 +878,40 @@ export default function Dashboard() {
       return;
     }
 
-    setIsSubmittingMilk(true);
-    try {
-      const payload = {
-        customerCode: foundFarmer.code,
-        customerName: foundFarmer.name,
-        customerId: foundFarmer.id,
-        milkType: foundFarmer.milkType,
-        quantity: qty,
-        fat: fat || 0,
-        snf: snf || 0,
-        shift: milkShift,
-      };
+    const payload = {
+      customerCode: foundFarmer.code,
+      customerName: foundFarmer.name,
+      customerId: foundFarmer.id,
+      milkType: foundFarmer.milkType,
+      quantity: qty,
+      fat: fat || 0,
+      snf: snf || 0,
+      shift: milkShift,
+      date: todayStr,
+      rate: liveRate,
+      totalAmount: liveTotalPayout,
+      calculationSnapshot: liveCalc.result
+        ? {
+            rateChartId: liveCalc.result.rateChartId,
+            rateChartName: liveCalc.result.rateChartName,
+            calculationMethod: liveCalc.result.method,
+            appliedRate: liveCalc.result.rate,
+            formulaDescription: liveCalc.result.details?.formulaDescription,
+            calculationTimestamp: new Date().toISOString(),
+          }
+        : null,
+    };
 
-      const success = await addCollectionEntry(payload);
+    enqueueCollectionEntry(payload);
 
-      if (success) {
-        setMilkErrorMsg('');
-        setMilkSuccessMsg(`Entry saved for ${foundFarmer.name}! Rate: ₹${liveCalc.rate}/L, Total: ₹${liveCalc.totalAmount}`);
-        setSelectedFarmerCode('');
-        setFarmerCodeInput('');
-        setMilkQty(''); setMilkFat(''); setMilkSnf('');
-        fetchDashboard();
-        setTimeout(() => farmerCodeInputRef.current?.focus(), 50);
-      } else {
-        const storeErr = useMilkStore.getState().error;
-        setMilkSuccessMsg('');
-        setMilkErrorMsg(storeErr || `Error saving entry.`);
-      }
-    } finally {
-      setIsSubmittingMilk(false);
-    }
+    setMilkErrorMsg('');
+    setMilkSuccessMsg(`Saved entry for ${foundFarmer.name} (₹${liveTotalPayout.toFixed(2)}) — syncing in background.`);
+    setSelectedFarmerCode('');
+    setFarmerCodeInput('');
+    setMilkQty('');
+    setMilkFat('');
+    setMilkSnf('');
+    setTimeout(() => farmerCodeInputRef.current?.focus(), 20);
   };
 
   const handleFeedSaleSubmit = async (e: React.FormEvent) => {
@@ -1491,9 +1508,7 @@ export default function Dashboard() {
                               setSelectedFarmerCode('');
                               return;
                             }
-                            const exactMatch = farmers.find(
-                              (f) => f.isActive && String(f.code) === trimmed
-                            );
+                            const exactMatch = activeFarmersByCode.get(trimmed);
                             setSelectedFarmerCode(exactMatch ? String(exactMatch.code) : '');
                           }}
                           onKeyDown={(e) => {
@@ -1501,18 +1516,17 @@ export default function Dashboard() {
                               e.preventDefault();
                               const trimmed = farmerCodeInput.trim();
                               if (!trimmed) return;
-                              const exactMatch = farmers.find(
-                                (f) => f.isActive && String(f.code) === trimmed
-                              );
-                              const targetFarmer =
-                                exactMatch ||
-                                (farmers.filter(
-                                  (f) => f.isActive && String(f.code).startsWith(trimmed)
-                                ).length === 1
-                                  ? farmers.find(
-                                      (f) => f.isActive && String(f.code).startsWith(trimmed)
-                                    )
-                                  : undefined);
+                              const exactMatch = activeFarmersByCode.get(trimmed);
+                              let targetFarmer = exactMatch;
+                              if (!targetFarmer) {
+                                const prefixMatches: (typeof farmers)[number][] = [];
+                                activeFarmersByCode.forEach((f, codeKey) => {
+                                  if (codeKey.startsWith(trimmed)) prefixMatches.push(f);
+                                });
+                                if (prefixMatches.length === 1) {
+                                  targetFarmer = prefixMatches[0];
+                                }
+                              }
                               if (targetFarmer) {
                                 setSelectedFarmerCode(String(targetFarmer.code));
                                 setFarmerCodeInput(String(targetFarmer.code));
@@ -1640,14 +1654,12 @@ export default function Dashboard() {
                           up: milkSnfInputRef,
                         });
                       }}
-                      disabled={!autoShiftInfo.isWithinWindow || isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
+                      disabled={!autoShiftInfo.isWithinWindow || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
                       className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold text-base py-3.5 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
                     >
                       {!autoShiftInfo.isWithinWindow
                         ? 'Outside Shift Hours (Entry Closed)'
-                        : isSubmittingMilk
-                          ? 'Saving Entry...'
-                          : t('dashboard', 'saveMilkCollection')}
+                        : t('dashboard', 'saveMilkCollection')}
                     </button>
                   </div>
                 </form>
@@ -1781,6 +1793,17 @@ export default function Dashboard() {
                   <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase ${milkShift === 'MORNING' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
                     {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}
                   </span>
+                  {pendingQueue.length > 0 && (
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      pendingQueue.some((q) => q.status === 'FAILED')
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
+                    }`}>
+                      {pendingQueue.some((q) => q.status === 'FAILED')
+                        ? `${pendingQueue.filter((q) => q.status === 'FAILED').length} Sync Failed`
+                        : `Syncing ${pendingQueue.length} ${pendingQueue.length === 1 ? 'entry' : 'entries'}...`}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -1928,6 +1951,18 @@ export default function Dashboard() {
                           <td className="py-3.5 px-4 font-semibold text-[#091e42] text-sm">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className={c.isReversed ? 'line-through text-gray-400' : ''}>{c.customerName}</span>
+                              {c.syncStatus === 'QUEUED' || c.syncStatus === 'SYNCING' ? (
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold rounded uppercase">
+                                  {c.syncStatus === 'SYNCING' ? 'Syncing...' : 'Queued'}
+                                </span>
+                              ) : c.syncStatus === 'FAILED' ? (
+                                <span
+                                  title={c.syncError || 'Sync failed'}
+                                  className="px-2 py-0.5 bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold rounded uppercase"
+                                >
+                                  Sync Failed
+                                </span>
+                              ) : null}
                               {c.isReversed && (
                                 <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black rounded uppercase">
                                   Reversed
@@ -1976,23 +2011,43 @@ export default function Dashboard() {
                             </span>
                           </td>
                           <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                onClick={() => setSnapshotEntry(c)}
-                                title="View Calculation Snapshot"
-                                className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
-                              >
-                                <FileText className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => openMilkReceipt(c)}
-                                title="Print Milk Slip"
-                                disabled={c.isReversed}
-                                className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 disabled:opacity-30 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
-                              >
-                                <Printer className="w-4 h-4" />
-                              </button>
-                            </div>
+                            {c.syncStatus === 'FAILED' && c.localId ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => retryQueuedEntry(c.localId!)}
+                                  className="px-2 py-1 text-[11px] font-bold bg-blue-50 hover:bg-blue-100 text-[#0052cc] border border-blue-200 rounded cursor-pointer"
+                                >
+                                  Retry
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => dismissFailedEntry(c.localId!)}
+                                  className="px-2 py-1 text-[11px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded cursor-pointer"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={() => setSnapshotEntry(c)}
+                                  title="View Calculation Snapshot"
+                                  disabled={Boolean(c.localId)}
+                                  className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 disabled:opacity-30 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => openMilkReceipt(c)}
+                                  title="Print Milk Slip"
+                                  disabled={c.isReversed || Boolean(c.localId)}
+                                  className="p-1.5 text-gray-500 hover:text-[#0052cc] hover:bg-blue-50 disabled:opacity-30 rounded-md border border-transparent hover:border-blue-200 transition cursor-pointer"
+                                >
+                                  <Printer className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       ))}

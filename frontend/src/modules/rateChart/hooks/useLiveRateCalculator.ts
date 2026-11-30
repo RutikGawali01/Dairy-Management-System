@@ -23,13 +23,16 @@ export interface LiveRateCalculatorState {
   isUnavailable: boolean;
 }
 
+// In-memory cache for rate lookups by (milkType, fat, snf, date) to make repeated calculations instant
+const rateCalcCache = new Map<string, { rate: string; result: CalculateRateResult }>();
+
 export function useLiveRateCalculator({
   milkType,
   fat,
   snf,
   quantity,
   collectionDate,
-  debounceMs = 300,
+  debounceMs = 120,
 }: UseLiveRateCalculatorProps): LiveRateCalculatorState {
   const [result, setResult] = useState<CalculateRateResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -44,6 +47,23 @@ export function useLiveRateCalculator({
     // Reset if inputs are missing or invalid
     if (!milkType || isNaN(numFat) || numFat <= 0 || isNaN(numSnf) || numSnf <= 0) {
       setResult(null);
+      setError(null);
+      setIsUnavailable(false);
+      setIsLoading(false);
+      return;
+    }
+
+    const qtyForTotal = isNaN(numQty) || numQty <= 0 ? 1 : numQty;
+    const dateKey = collectionDate ? collectionDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const cacheKey = `${milkType}:${numFat}:${numSnf}:${dateKey}`;
+    const cached = rateCalcCache.get(cacheKey);
+    if (cached) {
+      const rateNum = parseFloat(cached.rate) || 0;
+      const computedTotal = (rateNum * qtyForTotal).toFixed(2);
+      setResult({
+        ...cached.result,
+        totalAmount: computedTotal,
+      });
       setError(null);
       setIsUnavailable(false);
       setIsLoading(false);
@@ -69,10 +89,11 @@ export function useLiveRateCalculator({
           milkType,
           fat: numFat,
           snf: numSnf,
-          quantity: isNaN(numQty) || numQty <= 0 ? 1 : numQty,
+          quantity: qtyForTotal,
           collectionDate: validDateIso,
         });
 
+        rateCalcCache.set(cacheKey, { rate: calcRes.rate, result: calcRes });
         setResult(calcRes);
         setError(null);
         setIsUnavailable(false);
