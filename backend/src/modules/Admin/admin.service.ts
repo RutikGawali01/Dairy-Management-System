@@ -60,6 +60,18 @@ export const getProfile =
                     collectionShift:
                         true,
 
+                    morningShiftStart:
+                        true,
+
+                    morningShiftEnd:
+                        true,
+
+                    eveningShiftStart:
+                        true,
+
+                    eveningShiftEnd:
+                        true,
+
                     paymentPeriod:
                         true,
 
@@ -134,6 +146,10 @@ export const updateProfile =
         if (data.collectionType !== undefined) updateData.collectionType = data.collectionType;
         if (data.milkType !== undefined) updateData.milkType = data.milkType;
         if (data.collectionShift !== undefined) updateData.collectionShift = data.collectionShift;
+        if (data.morningShiftStart !== undefined) updateData.morningShiftStart = data.morningShiftStart;
+        if (data.morningShiftEnd !== undefined) updateData.morningShiftEnd = data.morningShiftEnd;
+        if (data.eveningShiftStart !== undefined) updateData.eveningShiftStart = data.eveningShiftStart;
+        if (data.eveningShiftEnd !== undefined) updateData.eveningShiftEnd = data.eveningShiftEnd;
         if (data.paymentPeriod !== undefined) updateData.paymentPeriod = data.paymentPeriod;
 
         /**
@@ -159,6 +175,10 @@ export const updateProfile =
                 collectionType: true,
                 milkType: true,
                 collectionShift: true,
+                morningShiftStart: true,
+                morningShiftEnd: true,
+                eveningShiftStart: true,
+                eveningShiftEnd: true,
                 paymentPeriod: true,
                 createdAt: true,
                 updatedAt: true,
@@ -256,6 +276,11 @@ export const updateSettings =
                 collectionShift:
                     data.collectionShift,
 
+                ...(data.morningShiftStart !== undefined && { morningShiftStart: data.morningShiftStart }),
+                ...(data.morningShiftEnd !== undefined && { morningShiftEnd: data.morningShiftEnd }),
+                ...(data.eveningShiftStart !== undefined && { eveningShiftStart: data.eveningShiftStart }),
+                ...(data.eveningShiftEnd !== undefined && { eveningShiftEnd: data.eveningShiftEnd }),
+
                 paymentPeriod:
                     data.paymentPeriod,
             },
@@ -268,6 +293,18 @@ export const updateSettings =
                     true,
 
                 collectionShift:
+                    true,
+
+                morningShiftStart:
+                    true,
+
+                morningShiftEnd:
+                    true,
+
+                eveningShiftStart:
+                    true,
+
+                eveningShiftEnd:
                     true,
 
                 paymentPeriod:

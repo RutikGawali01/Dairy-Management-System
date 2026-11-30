@@ -1,6 +1,10 @@
 import { z }
 from "zod";
 
+const timeStringSchema = z
+    .string()
+    .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Time must be in HH:mm (24-hour) format");
+
 /**
  * =====================================================
  * UPDATE PROFILE
@@ -61,6 +65,18 @@ export const updateProfileSchema =
                 "BOTH",
             ])
             .optional(),
+
+        morningShiftStart:
+            timeStringSchema.optional(),
+
+        morningShiftEnd:
+            timeStringSchema.optional(),
+
+        eveningShiftStart:
+            timeStringSchema.optional(),
+
+        eveningShiftEnd:
+            timeStringSchema.optional(),
 
         paymentPeriod:
             z.enum([
@@ -123,6 +139,18 @@ export const updateSettingsSchema =
                 "EVENING",
                 "BOTH",
             ]),
+
+        morningShiftStart:
+            timeStringSchema.optional(),
+
+        morningShiftEnd:
+            timeStringSchema.optional(),
+
+        eveningShiftStart:
+            timeStringSchema.optional(),
+
+        eveningShiftEnd:
+            timeStringSchema.optional(),
 
         paymentPeriod:
             z.enum([

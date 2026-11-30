@@ -17,6 +17,10 @@ export interface AdminProfile {
   collectionType: 'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED';
   milkType: 'COW' | 'BUFFALO';
   collectionShift: 'MORNING' | 'EVENING' | 'BOTH';
+  morningShiftStart?: string;
+  morningShiftEnd?: string;
+  eveningShiftStart?: string;
+  eveningShiftEnd?: string;
   paymentPeriod: 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
   gstin?: string;
   logoUrl?: string;

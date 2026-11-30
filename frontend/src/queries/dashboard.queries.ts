@@ -61,6 +61,10 @@ export function useProfileMutations() {
             milkType: updated.milkType ?? authUser.milkType,
             paymentPeriod: updated.paymentPeriod ?? authUser.paymentPeriod,
             collectionShift: updated.collectionShift ?? authUser.collectionShift,
+            morningShiftStart: updated.morningShiftStart ?? authUser.morningShiftStart,
+            morningShiftEnd: updated.morningShiftEnd ?? authUser.morningShiftEnd,
+            eveningShiftStart: updated.eveningShiftStart ?? authUser.eveningShiftStart,
+            eveningShiftEnd: updated.eveningShiftEnd ?? authUser.eveningShiftEnd,
             logoUrl: updated.logoUrl ?? authUser.logoUrl,
           },
         });
