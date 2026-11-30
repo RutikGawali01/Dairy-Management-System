@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useUIStore, useAuthStore, useTranslation } from '../store';
 import LanguageSelector from './LanguageSelector';
-import { X, Lock, Phone, User, Building, MapPin, Settings2, ShieldCheck, RotateCcw, ChevronLeft } from 'lucide-react';
+import { X, Lock, Phone, User, Building, MapPin, Settings2, ShieldCheck, RotateCcw, ChevronLeft, Eye, EyeOff } from 'lucide-react';
 import OtpInput from './OtpInput';
 import { clearRecaptchaVerifier } from '../utils/firebase';
 
@@ -33,6 +33,7 @@ export default function AuthModal() {
   // ── Login ──────────────────────────────────────────────────────────────
   const [loginMobile, setLoginMobile] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // ── Register Step 1 (phone) ───────────────────────────────────────────
   const [regName, setRegName] = useState('');
@@ -199,14 +200,22 @@ export default function AuthModal() {
               <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider">{t('auth', 'password')}</label>
               <div className="relative mt-1">
                 <input
-                  type="password"
+                  type={showLoginPassword ? 'text' : 'password'}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full light-input rounded-lg text-xs py-2.5 px-3 pl-9"
+                  className="w-full light-input rounded-lg text-xs py-2.5 px-3 pl-9 pr-9"
                   required
                 />
                 <Lock className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-3.5" />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword((prev) => !prev)}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-600 cursor-pointer"
+                >
+                  {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
