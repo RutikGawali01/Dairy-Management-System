@@ -17,6 +17,9 @@ from "../../utils/cacheKeys.js";
 import * as authService
 from "./auth.service.js";
 
+import { getProfile }
+from "../Admin/admin.service.js";
+
 /**
  * Cookie options helper for secure HttpOnly cookie management (Dual Token Architecture)
  */
@@ -238,6 +241,67 @@ export const getMe =
                     "Session authenticated successfully",
                     req.user
                 )
+            );
+        }
+    );
+
+/**
+ * =====================================================
+ * CHECK SESSION (NON-401 STARTUP PROBE)
+ * =====================================================
+ */
+
+export const getSession =
+    asyncHandler(
+        async (req, res) => {
+            const accessToken =
+                req.cookies?.accessToken ||
+                req.headers.authorization?.split(" ")[1];
+
+            if (accessToken) {
+                try {
+                    const decoded = jwt.verify(
+                        accessToken,
+                        process.env.JWT_SECRET!
+                    ) as { id?: string };
+
+                    if (decoded?.id) {
+                        const admin = await getProfile(decoded.id);
+                        return res.status(200).json(
+                            new ApiResponse(200, "Session active", {
+                                authenticated: true,
+                                admin,
+                            })
+                        );
+                    }
+                } catch {
+                    // Fall through to refresh token check
+                }
+            }
+
+            const incomingRefreshToken = req.cookies?.refreshToken;
+            if (incomingRefreshToken) {
+                try {
+                    const result = await authService.refreshSession(incomingRefreshToken);
+                    res.cookie("accessToken", result.accessToken, getAccessCookieOptions());
+                    res.cookie("refreshToken", result.refreshToken, getRefreshCookieOptions());
+
+                    return res.status(200).json(
+                        new ApiResponse(200, "Session refreshed", {
+                            authenticated: true,
+                            admin: result.admin,
+                        })
+                    );
+                } catch {
+                    // Invalid/expired refresh token
+                }
+            }
+
+            return res.status(200).json(
+                new ApiResponse(200, "No active session", {
+                    authenticated: false,
+                    admin: null,
+                })
             );
         }
     );

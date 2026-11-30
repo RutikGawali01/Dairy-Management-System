@@ -15,4 +15,5 @@ export const cacheKeys = {
   `today-milk-entries:${adminId}:${date}`,
 
   adminSession: (adminId: string) => `session:admin:${adminId}`,
+  adminByMobile: (mobile: string) => `auth:admin:mobile:${mobile}`,
 };

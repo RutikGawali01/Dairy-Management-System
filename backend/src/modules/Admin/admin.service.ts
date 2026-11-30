@@ -20,6 +20,11 @@ from "../../utils/ApiError.js";
 
 export const getProfile =
     async (adminId: string) => {
+        const sessionKey = cacheKeys.adminSession(adminId);
+        const cached = await cache.get<any>(sessionKey);
+        if (cached) {
+            return cached;
+        }
 
         const admin =
             await prisma.admin.findUnique({
@@ -89,6 +94,9 @@ export const getProfile =
                 "Admin not found"
             );
         }
+
+        await cache.set(sessionKey, admin, 300);
+        return admin;
 
         return admin;
     };
@@ -185,8 +193,11 @@ export const updateProfile =
             },
         });
 
-        // Invalidate cached session so subsequent requests read the fresh profile
-        await cache.del(cacheKeys.adminSession(adminId));
+        // Invalidate cached session & login lookup so subsequent requests read the fresh profile
+        await Promise.all([
+            cache.del(cacheKeys.adminSession(adminId)),
+            cache.del(cacheKeys.adminByMobile(updatedAdmin.mobile)),
+        ]);
 
         return updatedAdmin;
     };
@@ -243,8 +254,11 @@ export const updateDairyInfo =
             },
         });
 
-        // Invalidate cached session
-        await cache.del(cacheKeys.adminSession(adminId));
+        // Invalidate cached session & login lookup
+        await Promise.all([
+            cache.del(cacheKeys.adminSession(adminId)),
+            cache.clearPattern("auth:admin:mobile:*"),
+        ]);
 
         return updatedDairy;
     };
@@ -312,8 +326,11 @@ export const updateSettings =
             },
         });
 
-        // Invalidate cached session
-        await cache.del(cacheKeys.adminSession(adminId));
+        // Invalidate cached session & login lookup
+        await Promise.all([
+            cache.del(cacheKeys.adminSession(adminId)),
+            cache.clearPattern("auth:admin:mobile:*"),
+        ]);
 
         return updatedSettings;
     };
@@ -387,8 +404,11 @@ export const changePassword =
             },
         });
 
-        // Invalidate cached session
-        await cache.del(cacheKeys.adminSession(adminId));
+        // Invalidate cached session & login lookup
+        await Promise.all([
+            cache.del(cacheKeys.adminSession(adminId)),
+            cache.del(cacheKeys.adminByMobile(admin.mobile)),
+        ]);
 
         return null;
     };
@@ -401,57 +421,30 @@ export const changePassword =
 
 export const getDashboard =
     async (adminId: string) => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
 
-        /**
-         * TOTAL CUSTOMERS
-         */
-
-        const totalCustomers =
-            await prisma.customer.count({
+        const [totalCustomers, todayEntries] = await Promise.all([
+            prisma.customer.count({
                 where: {
                     adminId,
                 },
-            });
-
-        /**
-         * TODAY DATE
-         */
-
-        const today =
-            new Date();
-
-        today.setHours(
-            0,
-            0,
-            0,
-            0
-        );
-
-        /**
-         * TODAY MILK COLLECTION
-         */
-
-        const todayEntries =
-            await prisma.milkEntry.findMany({
+            }),
+            prisma.milkEntry.findMany({
                 where: {
                     customer: {
                         adminId,
                     },
-
                     date: {
-                        gte:
-                            today,
+                        gte: today,
                     },
                 },
-
                 select: {
-                    quantity:
-                        true,
-
-                    totalAmount:
-                        true,
+                    quantity: true,
+                    totalAmount: true,
                 },
-            });
+            }),
+        ]);
 
         /**
          * CALCULATE TOTALS

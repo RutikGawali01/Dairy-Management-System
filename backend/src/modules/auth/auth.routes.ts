@@ -7,6 +7,7 @@ import {
     refresh,
     logout,
     getMe,
+    getSession,
 } from "./auth.controller.js";
 
 import authMiddleware from "../../middleware/auth.middleware.js";
@@ -69,6 +70,11 @@ router.get(
     "/me",
     authMiddleware,
     getMe
+);
+
+router.get(
+    "/session",
+    getSession
 );
 
 export default router;

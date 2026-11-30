@@ -15,6 +15,8 @@ import {
     rotateRefreshToken,
     revokeRefreshToken,
 } from "../../utils/generateToken.js";
+import { cache } from "../../services/cache.service.js";
+import { cacheKeys } from "../../utils/cacheKeys.js";
 
 /**
  * =====================================================
@@ -260,15 +262,23 @@ export const login =
         } = data;
 
         /**
-         * FIND ADMIN
+         * FIND ADMIN (CACHED BY MOBILE)
          */
 
-        const adminUser =
-            await prisma.admin.findUnique({
+        const mobileCacheKey = cacheKeys.adminByMobile(mobile);
+        let adminUser = await cache.get<any>(mobileCacheKey);
+
+        if (!adminUser) {
+            adminUser = await prisma.admin.findUnique({
                 where: {
                     mobile,
                 },
             });
+
+            if (adminUser) {
+                await cache.set(mobileCacheKey, adminUser, 600);
+            }
+        }
 
         if (!adminUser) {
             throw new ApiError(
@@ -303,13 +313,6 @@ export const login =
         }
 
         /**
-         * GENERATE DUAL TOKENS (Short-lived Access Token + Rotated Refresh Token)
-         */
-
-        const { accessToken, refreshToken } =
-            await issueTokenPair(adminUser.id);
-
-        /**
          * REMOVE PASSWORD
          */
 
@@ -319,6 +322,15 @@ export const login =
 
             ...safeAdmin
         } = adminUser;
+
+        /**
+         * GENERATE DUAL TOKENS & PRE-WARM SESSION CACHE IN PARALLEL
+         */
+
+        const [{ accessToken, refreshToken }] = await Promise.all([
+            issueTokenPair(adminUser.id),
+            cache.set(cacheKeys.adminSession(adminUser.id), safeAdmin, 300),
+        ]);
 
         return {
             accessToken,

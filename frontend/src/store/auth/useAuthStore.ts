@@ -93,24 +93,41 @@ function resetAllBusinessStores() {
   useProfileStore.getState().reset();
 }
 
+let initPromise: Promise<void> | null = null;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   ...initialAuthData,
 
   initialize: async () => {
-    set({ isCheckingAuth: true });
-    try {
-      const adminUser = await request<Admin>('/auth/me');
-      if (adminUser && adminUser.id) {
-        set({ user: adminUser, token: null, isCheckingAuth: false, authChecked: true, status: 'success' });
-        return;
+    if (get().authChecked) return;
+    if (initPromise) return initPromise;
+
+    initPromise = (async () => {
+      set({ isCheckingAuth: true });
+      try {
+        const session = await request<{ authenticated: boolean; admin: Admin | null }>('/auth/session');
+        if (session?.authenticated && session.admin?.id) {
+          set({
+            user: session.admin,
+            token: null,
+            isCheckingAuth: false,
+            authChecked: true,
+            status: 'success',
+          });
+          return;
+        }
+      } catch {
+        // Session check failed
+      } finally {
+        initPromise = null;
       }
-    } catch {
-      // Session missing or expired on server
-    }
-    // Clean up any legacy localStorage remnants
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    set({ user: null, token: null, isCheckingAuth: false, authChecked: true, status: 'idle' });
+      // Clean up any legacy localStorage remnants
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      set({ user: null, token: null, isCheckingAuth: false, authChecked: true, status: 'idle' });
+    })();
+
+    return initPromise;
   },
 
   sendOtp: async (ownerName, mobile) => {
