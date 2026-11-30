@@ -1858,11 +1858,11 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-gray-200 overflow-hidden bg-white">
+              <div className="rounded-xl border border-gray-300 overflow-hidden bg-white shadow-xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full text-left text-xs border-collapse [&_th]:border-r [&_th]:border-gray-200 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-gray-200 [&_td:last-child]:border-r-0">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-gray-200 text-gray-500 font-bold uppercase text-[10px] tracking-wider">
+                      <tr className="bg-slate-100/90 border-b border-gray-300 text-gray-600 font-bold uppercase text-[10px] tracking-wider">
                         <th className="py-3 px-3 w-12 text-center">#</th>
                         <th className="py-3 px-3 w-20">{t('dashboard', 'code')}</th>
                         <th className="py-3 px-3 min-w-[160px]">{t('dashboard', 'name')}</th>
@@ -1876,7 +1876,7 @@ export default function Dashboard() {
                         <th className="py-3 px-3 w-24 text-center">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 text-gray-700">
+                    <tbody className="divide-y divide-gray-200 text-gray-700">
                       {milkStatus === 'loading' && displayCollections.length === 0 ? (
                         <TableSkeleton rows={5} cols={11} />
                       ) : displayCollections.length === 0 ? (
@@ -1888,7 +1888,7 @@ export default function Dashboard() {
                           </td>
                         </tr>
                       ) : displayCollections.map((c, idx) => (
-                        <tr key={c.id} className={`hover:bg-slate-50/80 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
+                        <tr key={c.id} className={`even:bg-slate-50/50 hover:bg-blue-50/40 transition-colors ${c.isReversed ? 'bg-red-50/40 text-gray-400 opacity-60' : ''}`}>
                           <td className="py-3 px-3 text-center text-[11px] font-mono text-gray-400 tabular-nums">
                             {idx + 1}
                           </td>
