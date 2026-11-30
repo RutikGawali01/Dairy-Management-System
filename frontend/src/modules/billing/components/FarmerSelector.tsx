@@ -180,12 +180,6 @@ export const FarmerSelector: React.FC = () => {
             <span className="text-gray-500 font-mono">({selectedFarmer.mobile})</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="font-mono text-[11px] text-amber-700 font-semibold">
-              Feed Due: ₹{selectedFarmer.outstandingFeedAmount}
-            </span>
-            <span className="font-mono text-[11px] text-rose-700 font-semibold">
-              Adv Due: ₹{selectedFarmer.outstandingAdvanceAmount}
-            </span>
             <button
               type="button"
               onClick={() => setSelectedFarmer(null)}
