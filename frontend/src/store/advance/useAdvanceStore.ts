@@ -5,7 +5,7 @@ import { queryClient } from '../../lib/queryClient';
 import { QUERY_KEYS } from '../../queries/keys';
 
 export type AdvanceStatus = 'ACTIVE' | 'PARTIALLY_RECOVERED' | 'CLOSED';
-export type TransactionType = 'ISSUED' | 'MANUAL_REPAYMENT' | 'AUTO_DEDUCTED_BILL';
+export type TransactionType = 'ISSUED' | 'MANUAL_REPAYMENT' | 'BILL_SETTLEMENT_RECOVERY' | 'AUTO_DEDUCTED_BILL';
 
 export interface AdvanceTransaction {
   id: string;

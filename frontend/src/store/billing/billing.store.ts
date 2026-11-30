@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import { billingApi } from '../../modules/billing/billing.api';
 import { queryClient } from '../../lib/queryClient';
 import { QUERY_KEYS } from '../../queries/keys';
+import { useAdvanceStore } from '../advance/useAdvanceStore';
+import { useCustomerStore } from '../customer/useCustomerStore';
+import { useDashboardStore } from '../dashboard/useDashboardStore';
 import type { BillingSettlementState } from './billing.types';
 
 const initialState = {
@@ -171,6 +174,9 @@ export const useBillingSettlementStore = create<BillingSettlementState>((set, ge
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.billing.all });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.farmers.all });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.advances.all });
+      void useAdvanceStore.getState().fetchAdvances();
+      void useCustomerStore.getState().fetchFarmers();
+      void useDashboardStore.getState().fetchDashboard();
 
       set({
         isFinalizing: false,

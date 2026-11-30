@@ -811,6 +811,10 @@ export default function Dashboard() {
 
     setMilkSuccessMsg('');
     setMilkErrorMsg('');
+    if (!autoShiftInfo.isWithinWindow) {
+      setMilkErrorMsg('Milk entry is closed outside configured shift hours. Please wait for the next shift or update Shift Timings in Settings.');
+      return;
+    }
     if (!foundFarmer) { setMilkErrorMsg(t('dashboard', 'selectFarmer')); return; }
 
     const qty = Number(milkQty);
@@ -1432,9 +1436,12 @@ export default function Dashboard() {
                         </button>
                       </div>
                       {!autoShiftInfo.isWithinWindow && (
-                        <p className="text-[10px] text-amber-600 font-medium mt-1">
-                          Current time is outside configured shift hours; defaulted to {milkShift === 'MORNING' ? t('dashboard', 'morning') : t('dashboard', 'evening')}.
-                        </p>
+                        <div className="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-700 font-semibold flex items-center gap-2">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Current time is outside configured shift hours — milk entry is closed. Adjust Shift Timings in Settings if needed.
+                          </span>
+                        </div>
                       )}
                     </div>
 
@@ -1445,6 +1452,7 @@ export default function Dashboard() {
                           ref={farmerCodeInputRef}
                           type="text"
                           inputMode="numeric"
+                          disabled={!autoShiftInfo.isWithinWindow}
                           value={farmerCodeInput}
                           onChange={(e) => {
                             const raw = e.target.value;
@@ -1496,6 +1504,7 @@ export default function Dashboard() {
                           options={farmerOptionsForMilkEntry}
                           value={selectedFarmerCode}
                           size="md"
+                          disabled={!autoShiftInfo.isWithinWindow}
                           onChange={(val) => {
                             setSelectedFarmerCode(val);
                             setFarmerCodeInput(val);
@@ -1517,6 +1526,7 @@ export default function Dashboard() {
                           ref={milkQtyInputRef}
                           type="text"
                           inputMode="decimal"
+                          disabled={!autoShiftInfo.isWithinWindow}
                           value={milkQty}
                           onChange={(e) => {
                             const cleaned = e.target.value.replace(/[^0-9.]/g, '');
@@ -1547,6 +1557,7 @@ export default function Dashboard() {
                           ref={milkFatInputRef}
                           type="text"
                           inputMode="decimal"
+                          disabled={!autoShiftInfo.isWithinWindow}
                           value={milkFat}
                           onChange={(e) => setMilkFat(formatAutoDecimal(e.target.value, milkFat))}
                           onKeyDown={(e) => {
@@ -1573,6 +1584,7 @@ export default function Dashboard() {
                           ref={milkSnfInputRef}
                           type="text"
                           inputMode="decimal"
+                          disabled={!autoShiftInfo.isWithinWindow}
                           value={milkSnf}
                           onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
                           onKeyDown={(e) => {
@@ -1600,10 +1612,14 @@ export default function Dashboard() {
                           up: milkSnfInputRef,
                         });
                       }}
-                      disabled={isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
-                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 text-white font-bold text-sm py-3 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
+                      disabled={!autoShiftInfo.isWithinWindow || isSubmittingMilk || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
+                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold text-sm py-3 rounded-lg transition shadow-md cursor-pointer flex items-center justify-center gap-2"
                     >
-                      {isSubmittingMilk ? 'Saving Entry...' : t('dashboard', 'saveMilkCollection')}
+                      {!autoShiftInfo.isWithinWindow
+                        ? 'Outside Shift Hours (Entry Closed)'
+                        : isSubmittingMilk
+                          ? 'Saving Entry...'
+                          : t('dashboard', 'saveMilkCollection')}
                     </button>
                   </div>
                 </form>
