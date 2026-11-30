@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Search,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { QUERY_KEYS } from '../../../queries/keys';
 import { billingApi } from '../billing.api';
-import { useBillingStore, useBillingSettlementStore } from '../../../store';
+import { useBillingStore, useBillingSettlementStore, useFarmerStore } from '../../../store';
 import type { BillingFarmerItem } from '../billing.types';
 
 export const FarmerSelector: React.FC = () => {
@@ -20,6 +20,7 @@ export const FarmerSelector: React.FC = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const cachedFarmers = useFarmerStore((state) => state.farmers);
   const selectedFarmer = useBillingStore((state) => state.selectedFarmer);
   const setLegacySelectedFarmer = useBillingStore((state) => state.setSelectedFarmer);
   const setSettlementFarmer = useBillingSettlementStore((state) => state.setSelectedFarmer);
@@ -29,12 +30,18 @@ export const FarmerSelector: React.FC = () => {
     setSettlementFarmer(farmer);
   };
 
+  const hasCachedFarmers = cachedFarmers.length > 0;
+
   useEffect(() => {
+    if (hasCachedFarmers) {
+      setDebouncedSearch(searchInput.trim());
+      return;
+    }
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, hasCachedFarmers]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -46,8 +53,33 @@ export const FarmerSelector: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const hasQuery = debouncedSearch.length > 0;
+  const queryText = searchInput.trim();
+  const hasQuery = queryText.length > 0;
 
+  // Instant in-memory search when farmers are already in store cache
+  const localMatches: BillingFarmerItem[] = useMemo(() => {
+    if (!hasCachedFarmers || !hasQuery) return [];
+    const q = queryText.toLowerCase();
+    return cachedFarmers
+      .filter(
+        (f) =>
+          String(f.code).includes(q) ||
+          f.name.toLowerCase().includes(q) ||
+          f.mobile.includes(q)
+      )
+      .slice(0, 15)
+      .map((f) => ({
+        id: f.id,
+        code: f.code,
+        name: f.name,
+        mobile: f.mobile,
+        isActive: f.isActive,
+        outstandingFeedAmount: '0.00',
+        outstandingAdvanceAmount: Number(f.advanceBalance || 0).toFixed(2),
+      }));
+  }, [cachedFarmers, hasCachedFarmers, hasQuery, queryText]);
+
+  // Fallback API search only if store cache is empty
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: QUERY_KEYS.billing.farmers({
       search: debouncedSearch,
@@ -60,11 +92,11 @@ export const FarmerSelector: React.FC = () => {
         page: 1,
         limit: 15,
       }),
-    enabled: hasQuery,
+    enabled: !hasCachedFarmers && debouncedSearch.length > 0,
     staleTime: 30_000,
   });
 
-  const farmers = data?.farmers || [];
+  const farmers = hasCachedFarmers ? localMatches : data?.farmers || [];
 
   const handleSelect = (farmer: BillingFarmerItem) => {
     setSelectedFarmer(farmer);
@@ -114,12 +146,12 @@ export const FarmerSelector: React.FC = () => {
         {/* Search Results Dropdown */}
         {isDropdownOpen && hasQuery && (
           <div className="absolute left-0 right-0 mt-1.5 bg-white border border-gray-200 rounded-xl shadow-lg z-30 max-h-72 overflow-y-auto">
-            {isLoading ? (
+            {!hasCachedFarmers && isLoading ? (
               <div className="py-6 text-center text-xs text-gray-500">
                 <Loader2 className="w-5 h-5 animate-spin text-[#0052cc] mx-auto mb-1.5" />
                 <span>Searching farmers...</span>
               </div>
-            ) : isError ? (
+            ) : !hasCachedFarmers && isError ? (
               <div className="p-3 bg-red-50 text-red-800 text-xs flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
@@ -135,7 +167,7 @@ export const FarmerSelector: React.FC = () => {
               </div>
             ) : farmers.length === 0 ? (
               <div className="py-6 text-center text-xs text-gray-500">
-                No farmers matched "{debouncedSearch}".
+                No farmers matched "{queryText}".
               </div>
             ) : (
               <ul className="divide-y divide-gray-100">
