@@ -369,7 +369,7 @@ export default function Dashboard() {
   const [profTaluka, setProfTaluka] = useState(user?.taluka || '');
   const [profDistrict, setProfDistrict] = useState(user?.district || '');
   const [profState, setProfState] = useState(user?.state || '');
-  const [profCollectionType, setProfCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>(user?.collectionType || 'FAT_SNF_BASED');
+  const [profCollectionType, setProfCollectionType] = useState<'FAT_BASED' | 'FAT_SNF_BASED'>(user?.collectionType || 'FAT_SNF_BASED');
   const [profMilkType, setProfMilkType] = useState<'COW' | 'BUFFALO'>(user?.milkType || 'COW');
   const [profCollectionShift, setProfCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>(user?.collectionShift || 'BOTH');
   const [profMorningShiftStart, setProfMorningShiftStart] = useState(user?.morningShiftStart || DEFAULT_SHIFT_TIMINGS.morningShiftStart);
@@ -3089,7 +3089,6 @@ export default function Dashboard() {
                     >
                       <option value="FAT_SNF_BASED">FAT + SNF Based</option>
                       <option value="FAT_BASED">FAT Only Based</option>
-                      <option value="FIXED_RATE">Fixed Rate per Litre</option>
                     </select>
                   </div>
                   <div>

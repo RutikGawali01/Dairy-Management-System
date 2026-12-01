@@ -4,9 +4,14 @@ import type { UseFormRegister, FieldErrors } from 'react-hook-form';
 interface DifferentialConfigFormProps {
   register: UseFormRegister<any>;
   errors: FieldErrors<any>;
+  isFatOnly?: boolean;
 }
 
-export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ register, errors }) => {
+export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({
+  register,
+  errors,
+  isFatOnly = false,
+}) => {
   return (
     <div className="bg-blue-50/50 border border-blue-200/80 rounded-2xl p-5 space-y-4">
       <div className="border-b border-blue-200/60 pb-2.5">
@@ -14,12 +19,14 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
           Base Differential Configuration
         </h4>
         <p className="text-xs text-gray-600 mt-1">
-          Rate increases/decreases dynamically from the Base Standard for each 0.1 FAT/SNF step.
+          {isFatOnly
+            ? 'Rate increases/decreases dynamically from the Base Standard for each 0.1 FAT step.'
+            : 'Rate increases/decreases dynamically from the Base Standard for each 0.1 FAT/SNF step.'}
         </p>
       </div>
 
       {/* Row 1: Base Reference Standards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className={`grid grid-cols-1 ${isFatOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
         <div>
           <label className="block text-sm font-semibold text-gray-800">
             Base FAT (%) <span className="text-red-500">*</span>
@@ -36,21 +43,23 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
           )}
         </div>
 
-        <div>
-          <label className="block text-sm font-semibold text-gray-800">
-            Base SNF (%) <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="number"
-            step="0.1"
-            placeholder="e.g. 8.5"
-            {...register('differential.baseSnf')}
-            className="mt-1.5 w-full light-input rounded-xl text-sm py-2.5 px-3 font-medium"
-          />
-          {errors?.differential && (errors.differential as any)?.baseSnf && (
-            <p className="text-xs font-medium text-red-600 mt-1">{(errors.differential as any).baseSnf.message}</p>
-          )}
-        </div>
+        {!isFatOnly && (
+          <div>
+            <label className="block text-sm font-semibold text-gray-800">
+              Base SNF (%) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              placeholder="e.g. 8.5"
+              {...register('differential.baseSnf')}
+              className="mt-1.5 w-full light-input rounded-xl text-sm py-2.5 px-3 font-medium"
+            />
+            {errors?.differential && (errors.differential as any)?.baseSnf && (
+              <p className="text-xs font-medium text-red-600 mt-1">{(errors.differential as any).baseSnf.message}</p>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-semibold text-gray-800">
@@ -70,7 +79,7 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
       </div>
 
       {/* Row 2: Differentials per 0.1 Unit */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className={`grid grid-cols-1 ${isFatOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
         <div>
           <label className="block text-sm font-semibold text-gray-800">
             FAT Diff (₹ / 0.1 FAT) <span className="text-red-500">*</span>
@@ -87,21 +96,23 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
           )}
         </div>
 
-        <div>
-          <label className="block text-sm font-semibold text-gray-800">
-            SNF Diff (₹ / 0.1 SNF) <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="number"
-            step="0.01"
-            placeholder="e.g. 0.30"
-            {...register('differential.snfDifferential')}
-            className="mt-1.5 w-full light-input rounded-xl text-sm py-2.5 px-3 font-medium"
-          />
-          {errors?.differential && (errors.differential as any)?.snfDifferential && (
-            <p className="text-xs font-medium text-red-600 mt-1">{(errors.differential as any).snfDifferential.message}</p>
-          )}
-        </div>
+        {!isFatOnly && (
+          <div>
+            <label className="block text-sm font-semibold text-gray-800">
+              SNF Diff (₹ / 0.1 SNF) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              placeholder="e.g. 0.30"
+              {...register('differential.snfDifferential')}
+              className="mt-1.5 w-full light-input rounded-xl text-sm py-2.5 px-3 font-medium"
+            />
+            {errors?.differential && (errors.differential as any)?.snfDifferential && (
+              <p className="text-xs font-medium text-red-600 mt-1">{(errors.differential as any).snfDifferential.message}</p>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-semibold text-gray-800">
@@ -123,7 +134,7 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
         <span className="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-2.5">
           Quality Boundary Limits (Clamps)
         </span>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className={`grid grid-cols-2 ${isFatOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-4'} gap-3`}>
           <div>
             <label className="block text-xs font-semibold text-gray-700">Min FAT (%)</label>
             <input
@@ -144,26 +155,30 @@ export const DifferentialConfigForm: React.FC<DifferentialConfigFormProps> = ({ 
               className="mt-1 w-full light-input rounded-xl text-sm py-2 px-3"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700">Min SNF (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              placeholder="e.g. 8.0"
-              {...register('differential.minSnf')}
-              className="mt-1 w-full light-input rounded-xl text-sm py-2 px-3"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700">Max SNF (%)</label>
-            <input
-              type="number"
-              step="0.1"
-              placeholder="e.g. 9.5"
-              {...register('differential.maxSnf')}
-              className="mt-1 w-full light-input rounded-xl text-sm py-2 px-3"
-            />
-          </div>
+          {!isFatOnly && (
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700">Min SNF (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 8.0"
+                  {...register('differential.minSnf')}
+                  className="mt-1 w-full light-input rounded-xl text-sm py-2 px-3"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700">Max SNF (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  placeholder="e.g. 9.5"
+                  {...register('differential.maxSnf')}
+                  className="mt-1 w-full light-input rounded-xl text-sm py-2 px-3"
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

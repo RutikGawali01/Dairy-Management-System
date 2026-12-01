@@ -14,7 +14,7 @@ export interface AdminProfile {
   taluka: string;
   district: string;
   state: string;
-  collectionType: 'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED';
+  collectionType: 'FAT_BASED' | 'FAT_SNF_BASED';
   milkType: 'COW' | 'BUFFALO';
   collectionShift: 'MORNING' | 'EVENING' | 'BOTH';
   morningShiftStart?: string;

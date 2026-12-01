@@ -45,7 +45,6 @@ export const updateProfileSchema =
 
         collectionType:
             z.enum([
-                "FIXED_RATE",
                 "FAT_BASED",
                 "FAT_SNF_BASED",
             ])
@@ -123,7 +122,6 @@ export const updateSettingsSchema =
     z.object({
         collectionType:
             z.enum([
-                "FIXED_RATE",
                 "FAT_BASED",
                 "FAT_SNF_BASED",
             ]),

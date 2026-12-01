@@ -82,7 +82,6 @@ export const registerSchema =
 
         collectionType:
             z.enum([
-                "FIXED_RATE",
                 "FAT_BASED",
                 "FAT_SNF_BASED",
             ]),

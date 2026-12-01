@@ -49,7 +49,7 @@ export default function AuthModal() {
   const [regTaluka, setRegTaluka] = useState('');
   const [regDistrict, setRegDistrict] = useState('');
   const [regState, setRegState] = useState('');
-  const [regCollectionType, setRegCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>('FAT_SNF_BASED');
+  const [regCollectionType, setRegCollectionType] = useState<'FAT_BASED' | 'FAT_SNF_BASED'>('FAT_SNF_BASED');
   const [regMilkType, setRegMilkType] = useState<'COW' | 'BUFFALO'>('COW');
   const [regCollectionShift, setRegCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>('BOTH');
   const [regPaymentPeriod, setRegPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'BIWEEKLY' | 'MONTHLY'>('WEEKLY');
@@ -463,7 +463,6 @@ export default function AuthModal() {
                       >
                         <option value="FAT_SNF_BASED">{t('auth', 'fatSnfBased')}</option>
                         <option value="FAT_BASED">{t('auth', 'fatBasedOnly')}</option>
-                        <option value="FIXED_RATE">{t('auth', 'fixedRate')}</option>
                       </select>
                     </div>
                     <div>

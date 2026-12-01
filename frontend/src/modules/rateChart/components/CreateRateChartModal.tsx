@@ -17,6 +17,7 @@ import { DifferentialConfigForm } from './DifferentialConfigForm';
 import { MatrixGridPreview } from './MatrixGridPreview';
 import { useRateChartMutations } from '../rateChart.queries';
 import { rateChartApi } from '../rateChart.api';
+import { useAuthStore, useProfileStore } from '../../../store';
 import type {
   MilkType,
   RateCalculationMethod,
@@ -46,6 +47,11 @@ export const CreateRateChartModal: React.FC<CreateRateChartModalProps> = ({
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
 
   const { createChart, validateExcelMatrix, confirmExcelMatrix } = useRateChartMutations();
+  const collectionType =
+    useProfileStore((s) => s.profile?.collectionType) ??
+    useAuthStore((s) => s.user?.collectionType) ??
+    'FAT_SNF_BASED';
+  const isFatOnly = collectionType === 'FAT_BASED';
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -147,15 +153,15 @@ export const CreateRateChartModal: React.FC<CreateRateChartModalProps> = ({
         if (data.method === 'BASE_DIFFERENTIAL') {
           payload.differential = {
             baseFat: Number(data.differential.baseFat),
-            baseSnf: Number(data.differential.baseSnf),
+            baseSnf: isFatOnly ? 8.5 : Number(data.differential.baseSnf),
             baseRate: Number(data.differential.baseRate),
             fatDifferential: Number(data.differential.fatDifferential),
-            snfDifferential: Number(data.differential.snfDifferential),
+            snfDifferential: isFatOnly ? 0 : Number(data.differential.snfDifferential),
             differentialUnit: Number(data.differential.differentialUnit || 0.1),
             minFat: data.differential.minFat ? Number(data.differential.minFat) : null,
             maxFat: data.differential.maxFat ? Number(data.differential.maxFat) : null,
-            minSnf: data.differential.minSnf ? Number(data.differential.minSnf) : null,
-            maxSnf: data.differential.maxSnf ? Number(data.differential.maxSnf) : null,
+            minSnf: isFatOnly ? null : data.differential.minSnf ? Number(data.differential.minSnf) : null,
+            maxSnf: isFatOnly ? null : data.differential.maxSnf ? Number(data.differential.maxSnf) : null,
             minRate: data.differential.minRate ? Number(data.differential.minRate) : null,
             maxRate: data.differential.maxRate ? Number(data.differential.maxRate) : null,
           };
@@ -475,7 +481,7 @@ export const CreateRateChartModal: React.FC<CreateRateChartModalProps> = ({
 
             {/* Conditional Method Form */}
             {selectedMethod === 'BASE_DIFFERENTIAL' ? (
-              <DifferentialConfigForm register={register} errors={errors} />
+              <DifferentialConfigForm register={register} errors={errors} isFatOnly={isFatOnly} />
             ) : (
               <div className="space-y-3.5">
                 {/* Step 1 Guidance + Download Template */}
