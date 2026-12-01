@@ -226,7 +226,20 @@ export const BillPreview: React.FC<BillPreviewProps> = ({
           <div className="grid grid-cols-12">
             {/* LEFT & MIDDLE PANELS: MORNING (5 cols) + EVENING (4 cols) */}
             <div className="col-span-9 border-r border-gray-800 flex flex-col justify-between">
-              <table className="w-full border-collapse text-[11px] tabular-nums">
+              <table className="w-full table-fixed border-collapse text-[11px] tabular-nums">
+                <colgroup>
+                  <col className="w-[6%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[16%]" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-gray-800 bg-slate-100/80 font-sans font-bold text-gray-800">
                     <th colSpan={6} className="py-1.5 px-2 text-center border-r border-gray-800">
@@ -300,23 +313,39 @@ export const BillPreview: React.FC<BillPreviewProps> = ({
                     ))
                   )}
                 </tbody>
-                <tfoot>
-                  <tr className="border-t-2 border-gray-800 bg-slate-50 font-bold text-xs">
-                    <td className="py-1.5 px-2 border-r border-gray-300 font-sans">Total</td>
-                    <td className="py-1.5 px-2 text-right border-r border-gray-300">
+              </table>
+
+              <table className="w-full table-fixed border-collapse text-xs tabular-nums mt-auto">
+                <colgroup>
+                  <col className="w-[6%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[16%]" />
+                </colgroup>
+                <tbody>
+                  <tr className="border-t-2 border-gray-800 bg-slate-50 font-bold">
+                    <td className="py-2 px-2 border-r border-gray-300 font-sans">Total</td>
+                    <td className="py-2 px-2 text-right border-r border-gray-300">
                       {morningLitres}
                     </td>
-                    <td colSpan={3} className="py-1.5 px-2 border-r border-gray-300" />
-                    <td className="py-1.5 px-2 text-right border-r border-gray-800">
+                    <td colSpan={3} className="py-2 px-2 border-r border-gray-300" />
+                    <td className="py-2 px-2 text-right border-r border-gray-800">
                       {morningAmount}
                     </td>
-                    <td className="py-1.5 px-2 text-right border-r border-gray-300">
+                    <td className="py-2 px-2 text-right border-r border-gray-300">
                       {eveningLitres}
                     </td>
-                    <td colSpan={3} className="py-1.5 px-2 border-r border-gray-300" />
-                    <td className="py-1.5 px-2 text-right">{eveningAmount}</td>
+                    <td colSpan={3} className="py-2 px-2 border-r border-gray-300" />
+                    <td className="py-2 px-2 text-right">{eveningAmount}</td>
                   </tr>
-                </tfoot>
+                </tbody>
               </table>
             </div>
 
