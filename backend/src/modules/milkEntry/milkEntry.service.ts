@@ -267,8 +267,8 @@ const createMilkEntry = async (adminId: string, payload: any) => {
   if (fat.lessThanOrEqualTo(0)) {
     throw new ApiError(400, "Fat must be greater than 0");
   }
-  if (payload.snf !== undefined && payload.snf !== null && snf.lessThanOrEqualTo(0)) {
-    throw new ApiError(400, "SNF must be greater than 0");
+  if (payload.snf !== undefined && payload.snf !== null && snf.lessThan(0)) {
+    throw new ApiError(400, "SNF cannot be negative");
   }
 
   // 7. Authoritative Rate Calculation via RateCalculationService

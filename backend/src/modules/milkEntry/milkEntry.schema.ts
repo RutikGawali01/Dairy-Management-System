@@ -14,7 +14,7 @@ export const addMilkEntrySchema = z.object({
   milkType: z.enum(["COW", "BUFFALO"]),
   quantity: z.number().positive("Quantity must be greater than 0"),
   fat: z.number().positive("Fat must be greater than 0"),
-  snf: z.number().positive("SNF must be greater than 0").optional(),
+  snf: z.number().min(0, "SNF cannot be negative").optional(),
   rate: z.number().optional(),
   totalAmount: z.number().optional(),
 });

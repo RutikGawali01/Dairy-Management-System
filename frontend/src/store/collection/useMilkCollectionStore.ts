@@ -313,7 +313,7 @@ export const useMilkCollectionStore = create<MilkCollectionState>((set, get) => 
             milkType: nextItem.payload.milkType,
             quantity: Number(nextItem.payload.quantity),
             fat: Number(nextItem.payload.fat),
-            snf: Number(nextItem.payload.snf ?? 0),
+            ...(Number(nextItem.payload.snf) > 0 ? { snf: Number(nextItem.payload.snf) } : {}),
             date: nextItem.payload.date,
           });
 
@@ -425,7 +425,7 @@ export const useMilkCollectionStore = create<MilkCollectionState>((set, get) => 
         milkType: entry.milkType,
         quantity: Number(entry.quantity),
         fat: Number(entry.fat),
-        snf: Number(entry.snf ?? 0),
+        ...(Number(entry.snf) > 0 ? { snf: Number(entry.snf) } : {}),
         date: entry.date,
       });
 
