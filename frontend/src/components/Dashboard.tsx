@@ -335,6 +335,7 @@ export default function Dashboard() {
   };
   const [currentClock, setCurrentClock] = useState(() => new Date());
   const activeAdminConfig = profile || user;
+  const configuredCollectionShift = activeAdminConfig?.collectionShift || 'BOTH';
   const autoShiftInfo = resolveAutoShift(activeAdminConfig, currentClock);
   const milkShift = autoShiftInfo.shift;
   const [milkSuccessMsg, setMilkSuccessMsg] = useState('');
@@ -596,9 +597,12 @@ export default function Dashboard() {
 
   const todayDateStr = new Date().toISOString().split('T')[0];
   const rawDisplayCollections = (milkStartDate === todayDateStr && milkEndDate === todayDateStr) ? collections : history;
-  const displayCollections = milkShiftFilter === 'CURRENT'
-    ? rawDisplayCollections.filter(c => c.shift === milkShift)
-    : rawDisplayCollections;
+  const displayCollections =
+    configuredCollectionShift !== 'BOTH'
+      ? rawDisplayCollections.filter((c) => c.shift === configuredCollectionShift)
+      : milkShiftFilter === 'CURRENT'
+        ? rawDisplayCollections.filter((c) => c.shift === milkShift)
+        : rawDisplayCollections;
 
   // Filter out reversed entries from volume/amount totals & averages
   const activeDisplayCollections = displayCollections.filter(c => !c.isReversed);
@@ -1465,24 +1469,28 @@ export default function Dashboard() {
                         </span>
                       </div>
                       <div className="flex gap-3 mt-1" title="Shift is automatically selected based on configured shift timings and cannot be changed manually">
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
-                        >
-                          {milkShift === 'MORNING' && <Lock className="w-3.5 h-3.5" />}
-                          {t('dashboard', 'morning')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
-                        >
-                          {milkShift === 'EVENING' && <Lock className="w-3.5 h-3.5" />}
-                          {t('dashboard', 'evening')}
-                        </button>
+                        {(configuredCollectionShift === 'BOTH' || configuredCollectionShift === 'MORNING') && (
+                          <button
+                            type="button"
+                            disabled
+                            aria-disabled="true"
+                            className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'MORNING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                          >
+                            {milkShift === 'MORNING' && <Lock className="w-3.5 h-3.5" />}
+                            {t('dashboard', 'morning')}
+                          </button>
+                        )}
+                        {(configuredCollectionShift === 'BOTH' || configuredCollectionShift === 'EVENING') && (
+                          <button
+                            type="button"
+                            disabled
+                            aria-disabled="true"
+                            className={`flex-1 py-3 rounded-lg text-sm font-bold transition flex items-center justify-center gap-2 cursor-not-allowed ${milkShift === 'EVENING' ? 'bg-[#091e42] text-white opacity-95' : 'bg-gray-100 text-gray-400 opacity-60'}`}
+                          >
+                            {milkShift === 'EVENING' && <Lock className="w-3.5 h-3.5" />}
+                            {t('dashboard', 'evening')}
+                          </button>
+                        )}
                       </div>
                       {!autoShiftInfo.isWithinWindow && (
                         <div className="mt-2.5 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-semibold flex items-center gap-2">
@@ -1811,30 +1819,32 @@ export default function Dashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setMilkShiftFilter('CURRENT')}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
-                        milkShiftFilter === 'CURRENT'
-                          ? 'bg-[#091e42] text-white shadow-xs'
-                          : 'text-gray-600 hover:text-[#091e42]'
-                      }`}
-                    >
-                      {milkShift === 'MORNING' ? 'Morning Shift' : 'Evening Shift'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMilkShiftFilter('ALL')}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
-                        milkShiftFilter === 'ALL'
-                          ? 'bg-[#091e42] text-white shadow-xs'
-                          : 'text-gray-600 hover:text-[#091e42]'
-                      }`}
-                    >
-                      All Shifts
-                    </button>
-                  </div>
+                  {configuredCollectionShift === 'BOTH' && (
+                    <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setMilkShiftFilter('CURRENT')}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                          milkShiftFilter === 'CURRENT'
+                            ? 'bg-[#091e42] text-white shadow-xs'
+                            : 'text-gray-600 hover:text-[#091e42]'
+                        }`}
+                      >
+                        {milkShift === 'MORNING' ? 'Morning Shift' : 'Evening Shift'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMilkShiftFilter('ALL')}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                          milkShiftFilter === 'ALL'
+                            ? 'bg-[#091e42] text-white shadow-xs'
+                            : 'text-gray-600 hover:text-[#091e42]'
+                        }`}
+                      >
+                        All Shifts
+                      </button>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-1.5">
                     <label className="text-[10px] text-gray-500 font-bold uppercase">From</label>
