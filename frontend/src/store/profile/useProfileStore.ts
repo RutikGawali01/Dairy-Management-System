@@ -21,7 +21,7 @@ export interface AdminProfile {
   morningShiftEnd?: string;
   eveningShiftStart?: string;
   eveningShiftEnd?: string;
-  paymentPeriod: 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
+  paymentPeriod: 'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'BIWEEKLY' | 'MONTHLY';
   gstin?: string;
   logoUrl?: string;
   createdAt: string;

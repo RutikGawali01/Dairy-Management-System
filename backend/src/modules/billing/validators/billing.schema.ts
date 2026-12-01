@@ -10,7 +10,7 @@ export const billingPreviewSchema = z.object({
 
 export const billingPreviewRequestSchema = z.object({
   farmerId: z.string().trim().min(1, 'Farmer ID is required'),
-  cycleType: z.enum(['TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM']),
+  cycleType: z.enum(['DAILY', 'WEEKLY', 'TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM']),
   startDate: z.string().trim().min(1, 'Start date is required'),
   endDate: z.string().trim().min(1, 'End date is required'),
 });

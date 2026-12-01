@@ -52,7 +52,7 @@ export default function AuthModal() {
   const [regCollectionType, setRegCollectionType] = useState<'FIXED_RATE' | 'FAT_BASED' | 'FAT_SNF_BASED'>('FAT_SNF_BASED');
   const [regMilkType, setRegMilkType] = useState<'COW' | 'BUFFALO'>('COW');
   const [regCollectionShift, setRegCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>('BOTH');
-  const [regPaymentPeriod, setRegPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'>('WEEKLY');
+  const [regPaymentPeriod, setRegPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'BIWEEKLY' | 'MONTHLY'>('WEEKLY');
 
   if (!authModalOpen) return null;
 
@@ -497,6 +497,7 @@ export default function AuthModal() {
                         className="mt-1 w-full light-input rounded-lg py-1.5 px-2 font-semibold"
                       >
                         <option value="WEEKLY">{t('auth', 'weeklyCycle')}</option>
+                        <option value="TEN_DAY">10 Days Cycle</option>
                         <option value="BIWEEKLY">{t('auth', 'biweeklyCycle')}</option>
                         <option value="MONTHLY">{t('auth', 'monthlyCycle')}</option>
                         <option value="DAILY">{t('auth', 'dailyCycle')}</option>

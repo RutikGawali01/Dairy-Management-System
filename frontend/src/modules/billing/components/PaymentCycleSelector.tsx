@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Calendar, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle } from 'lucide-react';
-import { QUERY_KEYS } from '../../../queries/keys';
-import { billingApi } from '../billing.api';
+import { useAuthStore, useProfileStore } from '../../../store';
 import {
   formatReadableYmd,
   getTodayLocalYmd,
@@ -11,12 +9,13 @@ import {
 } from '../utils/cycleResolver';
 import type { PaymentCycleOption, PaymentCycleType, ResolvedCycleRange } from '../billing.types';
 
-const FALLBACK_CYCLES: PaymentCycleOption[] = [
-  { type: 'TEN_DAY', label: '10 Days' },
-  { type: 'FIFTEEN_DAY', label: '15 Days' },
-  { type: 'MONTHLY', label: 'Monthly' },
-  { type: 'CUSTOM', label: 'Custom' },
-];
+const PERIOD_TO_CYCLE: Record<string, PaymentCycleOption> = {
+  DAILY: { type: 'DAILY', label: 'Daily' },
+  WEEKLY: { type: 'WEEKLY', label: '7 Days (Weekly)' },
+  TEN_DAY: { type: 'TEN_DAY', label: '10 Days' },
+  BIWEEKLY: { type: 'FIFTEEN_DAY', label: '15 Days' },
+  MONTHLY: { type: 'MONTHLY', label: 'Monthly' },
+};
 
 interface PaymentCycleSelectorProps {
   startDate: string;
@@ -31,20 +30,27 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
   onChange,
   allowFuturePeriods = false,
 }) => {
-  const [cycleType, setCycleType] = useState<PaymentCycleType>('TEN_DAY');
+  const configuredPeriod =
+    useProfileStore((state) => state.profile?.paymentPeriod) ??
+    useAuthStore((state) => state.user?.paymentPeriod) ??
+    'WEEKLY';
+
+  const activeCycleOption = PERIOD_TO_CYCLE[configuredPeriod] ?? PERIOD_TO_CYCLE.WEEKLY;
+  const cycleOptions: PaymentCycleOption[] = [activeCycleOption];
+
+  const [cycleType, setCycleType] = useState<PaymentCycleType>(activeCycleOption.type);
   const [offset, setOffset] = useState<number>(0);
   const [customStart, setCustomStart] = useState<string>(startDate);
   const [customEnd, setCustomEnd] = useState<string>(endDate);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const { data } = useQuery({
-    queryKey: QUERY_KEYS.billing.cycles(),
-    queryFn: () => billingApi.getSupportedCycles(),
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const cycleOptions = data?.cycles?.length ? data.cycles : FALLBACK_CYCLES;
   const todayYmd = getTodayLocalYmd();
+
+  // Keep selected cycle locked to dairy's configured paymentPeriod from Settings
+  useEffect(() => {
+    setCycleType(activeCycleOption.type);
+    setOffset(0);
+  }, [activeCycleOption.type]);
 
   // Resolve and propagate dates whenever preset cycleType or offset changes
   useEffect(() => {

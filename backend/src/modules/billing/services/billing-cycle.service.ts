@@ -16,13 +16,15 @@ export interface DairyCycleConfig {
 }
 
 const DEFAULT_CYCLE_CONFIG: DairyCycleConfig = {
-  supportedTypes: ['TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM'],
+  supportedTypes: ['DAILY', 'WEEKLY', 'TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM'],
   allowFuturePeriods: false,
   tenDaySplits: [10, 20],
   fifteenDaySplit: 15,
 };
 
 const CYCLE_LABELS: Record<SupportedCycleType, string> = {
+  DAILY: 'Daily',
+  WEEKLY: '7 Days (Weekly)',
   TEN_DAY: '10 Days',
   FIFTEEN_DAY: '15 Days',
   MONTHLY: 'Monthly',
@@ -267,6 +269,15 @@ export class BillingCycleService {
         startYmd = toYmd(y, m, s2 + 1);
         endYmd = toYmd(y, m, daysInMonth(y, m));
       }
+    } else if (params.type === 'WEEKLY') {
+      const endDateObj = new Date(Date.UTC(curY, curM - 1, curD + offset * 7));
+      const startDateObj = new Date(Date.UTC(curY, curM - 1, curD + offset * 7 - 6));
+      startYmd = startDateObj.toISOString().split('T')[0];
+      endYmd = endDateObj.toISOString().split('T')[0];
+    } else if (params.type === 'DAILY') {
+      const targetDateObj = new Date(Date.UTC(curY, curM - 1, curD + offset));
+      startYmd = targetDateObj.toISOString().split('T')[0];
+      endYmd = startYmd;
     }
 
     return {

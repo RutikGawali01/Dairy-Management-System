@@ -60,6 +60,21 @@ export function resolveCycleDates(
   const curM = refDate.getMonth() + 1;
   const curD = refDate.getDate();
 
+  if (type === 'DAILY') {
+    const target = new Date(Date.UTC(curY, curM - 1, curD + offset));
+    const ymd = toYmd(target.getUTCFullYear(), target.getUTCMonth() + 1, target.getUTCDate());
+    return { startDate: ymd, endDate: ymd };
+  }
+
+  if (type === 'WEEKLY') {
+    const endTarget = new Date(Date.UTC(curY, curM - 1, curD + offset * 7));
+    const startTarget = new Date(Date.UTC(curY, curM - 1, curD + offset * 7 - 6));
+    return {
+      startDate: toYmd(startTarget.getUTCFullYear(), startTarget.getUTCMonth() + 1, startTarget.getUTCDate()),
+      endDate: toYmd(endTarget.getUTCFullYear(), endTarget.getUTCMonth() + 1, endTarget.getUTCDate()),
+    };
+  }
+
   if (type === 'MONTHLY') {
     const target = new Date(Date.UTC(curY, curM - 1 + offset, 1));
     const y = target.getUTCFullYear();

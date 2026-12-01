@@ -104,6 +104,7 @@ export const registerSchema =
             z.enum([
                 "DAILY",
                 "WEEKLY",
+                "TEN_DAY",
                 "BIWEEKLY",
                 "MONTHLY",
             ]),

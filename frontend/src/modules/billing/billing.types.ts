@@ -1,4 +1,4 @@
-export type PaymentCycleType = 'TEN_DAY' | 'FIFTEEN_DAY' | 'MONTHLY' | 'CUSTOM';
+export type PaymentCycleType = 'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'FIFTEEN_DAY' | 'MONTHLY' | 'CUSTOM';
 
 export interface PaymentCycleOption {
   type: PaymentCycleType;

@@ -1,6 +1,6 @@
 import { PaymentPeriod } from '@prisma/client';
 
-export type SupportedCycleType = 'TEN_DAY' | 'FIFTEEN_DAY' | 'MONTHLY' | 'CUSTOM';
+export type SupportedCycleType = 'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'FIFTEEN_DAY' | 'MONTHLY' | 'CUSTOM';
 
 export interface CycleOption {
   type: SupportedCycleType;

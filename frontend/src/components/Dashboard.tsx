@@ -375,7 +375,7 @@ export default function Dashboard() {
   const [profMorningShiftEnd, setProfMorningShiftEnd] = useState(user?.morningShiftEnd || DEFAULT_SHIFT_TIMINGS.morningShiftEnd);
   const [profEveningShiftStart, setProfEveningShiftStart] = useState(user?.eveningShiftStart || DEFAULT_SHIFT_TIMINGS.eveningShiftStart);
   const [profEveningShiftEnd, setProfEveningShiftEnd] = useState(user?.eveningShiftEnd || DEFAULT_SHIFT_TIMINGS.eveningShiftEnd);
-  const [profPaymentPeriod, setProfPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'>(user?.paymentPeriod || 'WEEKLY');
+  const [profPaymentPeriod, setProfPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'BIWEEKLY' | 'MONTHLY'>(user?.paymentPeriod || 'WEEKLY');
   const [profGstin, setProfGstin] = useState(user?.gstin || '');
   const [profileSuccessMsg, setProfileSuccessMsg] = useState('');
   const [profileFormError, setProfileFormError] = useState('');
@@ -3113,6 +3113,7 @@ export default function Dashboard() {
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
                     >
                       <option value="WEEKLY">Weekly Cycle (7 Days)</option>
+                      <option value="TEN_DAY">10 Days Cycle</option>
                       <option value="BIWEEKLY">Bi-Weekly (15 Days)</option>
                       <option value="MONTHLY">Monthly Cycle (30 Days)</option>
                       <option value="DAILY">Daily Settlement</option>

@@ -82,6 +82,7 @@ export const updateProfileSchema =
             z.enum([
                 "DAILY",
                 "WEEKLY",
+                "TEN_DAY",
                 "BIWEEKLY",
                 "MONTHLY",
             ])
@@ -156,6 +157,7 @@ export const updateSettingsSchema =
             z.enum([
                 "DAILY",
                 "WEEKLY",
+                "TEN_DAY",
                 "BIWEEKLY",
                 "MONTHLY",
             ]),
