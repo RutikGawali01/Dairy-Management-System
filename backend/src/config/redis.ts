@@ -19,6 +19,7 @@ export const redis: RedisClientType =
       process.env.REDIS_URL ??
       "redis://127.0.0.1:6379",
     socket: {
+      connectTimeout: 2000,
       reconnectStrategy(retries) {
         if (retries > 1) {
           return false; // Stop retrying if Redis is offline
