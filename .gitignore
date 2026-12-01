@@ -28,6 +28,5 @@ backend/firebase-service-account.json
 # Documentation
 docs/
 
-# Standalone Spring Boot backend repo
-smart-dairy-spring-boot-backend/
 
+t
