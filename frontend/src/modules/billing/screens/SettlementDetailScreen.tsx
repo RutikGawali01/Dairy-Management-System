@@ -6,13 +6,12 @@ import {
   Loader2,
   AlertTriangle,
   RotateCcw,
-  Milk,
-  Package,
-  Wallet,
   User,
   ShieldCheck,
+  Printer,
 } from 'lucide-react';
 import { useBillingSettlementStore } from '../../../store';
+import { DairyBillSheet } from '../components/DairyBillSheet';
 
 interface SettlementDetailScreenProps {
   settlementId: string;
@@ -42,7 +41,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 print:hidden">
         <button
           type="button"
           onClick={onBack}
@@ -51,6 +50,17 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
           <ArrowLeft className="w-4 h-4" />
           Back to Settlement History
         </button>
+
+        {detail && (
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 transition cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            Print Bill
+          </button>
+        )}
       </div>
 
       {isLoading ? (
@@ -78,7 +88,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
       ) : !detail ? null : (
         <div className="space-y-5">
           {/* Header & Farmer + Billing Period */}
-          <div className="light-panel p-6 rounded-xl space-y-4">
+          <div className="light-panel p-6 rounded-xl space-y-4 print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-200">
               <div>
                 <h3 className="text-base font-bold text-gray-900">Settlement Details</h3>
@@ -126,158 +136,25 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
             </div>
           </div>
 
-          {/* Milk Collection History (Historical Snapshot) */}
-          <div className="light-panel rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 bg-slate-50/70 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Milk className="w-4 h-4 text-[#0052cc]" />
-                <h4 className="text-sm font-bold text-gray-900">Milk Collection History</h4>
-              </div>
-              <span className="text-xs text-gray-600">
-                Total: <strong>{detail.summary.totalLitres} L</strong> |{' '}
-                <strong className="text-[#0052cc]">{formatInr(detail.summary.grossMilkAmount)}</strong>
-              </span>
-            </div>
-            {detail.milkCollections.length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-500">No milk entries recorded.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase">
-                      <th className="py-2.5 px-4">Date</th>
-                      <th className="py-2.5 px-3">Shift</th>
-                      <th className="py-2.5 px-3 text-right">Litres</th>
-                      <th className="py-2.5 px-3 text-right">FAT</th>
-                      <th className="py-2.5 px-3 text-right">SNF</th>
-                      <th className="py-2.5 px-3 text-right">Rate</th>
-                      <th className="py-2.5 px-4 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 text-xs">
-                    {detail.milkCollections.map((m) => (
-                      <tr key={m.id}>
-                        <td className="py-2.5 px-4 font-medium">{m.date}</td>
-                        <td className="py-2.5 px-3">{m.shift}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{m.litres}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{m.fat}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{m.snf}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{formatInr(m.rate)}</td>
-                        <td className="py-2.5 px-4 text-right font-mono font-semibold text-gray-900">
-                          {formatInr(m.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Feed Deduction Details */}
-          <div className="light-panel rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 bg-slate-50/70 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-amber-600" />
-                <h4 className="text-sm font-bold text-gray-900">Feed Deduction Details</h4>
-              </div>
-              <span className="text-xs text-gray-600">
-                Deducted: <strong className="text-rose-700">{formatInr(detail.summary.feedDeducted)}</strong>
-              </span>
-            </div>
-            {detail.feedAllocations.length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-500">
-                No feed deductions applied in this settlement.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase">
-                      <th className="py-2.5 px-4">Feed</th>
-                      <th className="py-2.5 px-3">Sale Date</th>
-                      <th className="py-2.5 px-3 text-right">Original Amount</th>
-                      <th className="py-2.5 px-3 text-right">Previous Payments</th>
-                      <th className="py-2.5 px-3 text-right">Deducted</th>
-                      <th className="py-2.5 px-4 text-right">Remaining</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 text-xs">
-                    {detail.feedAllocations.map((f) => (
-                      <tr key={f.id}>
-                        <td className="py-2.5 px-4 font-medium text-gray-900">{f.foodName}</td>
-                        <td className="py-2.5 px-3">{f.saleDate}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{formatInr(f.originalAmount)}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-gray-600">
-                          {formatInr(f.previousPayments)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-700">
-                          -{formatInr(f.deductedAmount)}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-700">
-                          {formatInr(f.remainingAmount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Advance Deduction Details */}
-          <div className="light-panel rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 bg-slate-50/70 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Wallet className="w-4 h-4 text-rose-600" />
-                <h4 className="text-sm font-bold text-gray-900">Advance Deduction Details</h4>
-              </div>
-              <span className="text-xs text-gray-600">
-                Deducted: <strong className="text-rose-700">{formatInr(detail.summary.advanceDeducted)}</strong>
-              </span>
-            </div>
-            {detail.advanceAllocations.length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-500">
-                No advance deductions applied in this settlement.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase">
-                      <th className="py-2.5 px-4">Advance #</th>
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3 text-right">Original Advance</th>
-                      <th className="py-2.5 px-3 text-right">External Repayments</th>
-                      <th className="py-2.5 px-3 text-right">Deducted</th>
-                      <th className="py-2.5 px-4 text-right">Remaining</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 text-xs">
-                    {detail.advanceAllocations.map((a) => (
-                      <tr key={a.id}>
-                        <td className="py-2.5 px-4 font-mono text-[11px]">{a.advanceNumber}</td>
-                        <td className="py-2.5 px-3">{a.givenDate}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{formatInr(a.originalAmount)}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-gray-600">
-                          {formatInr(a.externalRepayments)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-rose-700">
-                          -{formatInr(a.deductedAmount)}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono font-bold text-rose-800">
-                          {formatInr(a.remainingAmount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          {/* 3-Panel Dairy Bill Sheet */}
+          <DairyBillSheet
+            farmer={detail.farmer}
+            billingPeriod={detail.billingPeriod}
+            milkCollections={detail.milkCollections}
+            summary={{
+              totalLitres: detail.summary.totalLitres,
+              grossMilkAmount: detail.summary.grossMilkAmount,
+              advanceDeducted: detail.summary.advanceDeducted,
+              remainingAdvance: detail.summary.remainingAdvance,
+              feedDeducted: detail.summary.feedDeducted,
+              remainingFeed: detail.summary.remainingFeed,
+              totalDeductions: detail.summary.totalDeductions,
+              netPayable: detail.summary.netPayable,
+            }}
+          />
 
           {/* Settlement Summary & Finalization Metadata */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 print:hidden">
             <div className="light-panel p-5 rounded-xl space-y-2.5 text-xs">
               <h4 className="text-sm font-bold text-gray-900 pb-2 border-b border-gray-200">
                 Settlement Summary
@@ -364,4 +241,3 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
     </div>
   );
 };
-
