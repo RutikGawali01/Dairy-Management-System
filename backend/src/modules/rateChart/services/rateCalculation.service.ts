@@ -1,6 +1,9 @@
 import { Decimal, ROUND_DOWN, ROUND_HALF_UP } from "../../../utils/decimal.js";
-import { MilkType, RateCalculationMethod } from "@prisma/client";
+import { CollectionType, MilkType, RateCalculationMethod } from "@prisma/client";
 import ApiError from "../../../utils/ApiError.js";
+import { cache } from "../../../services/cache.service.js";
+import { cacheKeys } from "../../../utils/cacheKeys.js";
+import prisma from "../../../db/index.js";
 import {
   CalculateMilkRateInput,
   RateCalculationResult,
@@ -49,20 +52,43 @@ export class RateCalculationService {
       throw new ApiError(400, `Invalid milk type: ${milkType}`);
     }
 
+    let collectionType = input.collectionType;
+    if (!collectionType) {
+      const cachedAdmin = await cache.get<{ collectionType?: CollectionType }>(
+        cacheKeys.adminSession(dairyId)
+      );
+      if (cachedAdmin?.collectionType) {
+        collectionType = cachedAdmin.collectionType;
+      } else {
+        const dbAdmin = await prisma.admin.findUnique({
+          where: { id: dairyId },
+          select: { collectionType: true },
+        });
+        collectionType = dbAdmin?.collectionType ?? CollectionType.FAT_SNF_BASED;
+      }
+    }
+    const isFatOnly = collectionType === CollectionType.FAT_BASED;
+
     let rawFat: Decimal;
     let rawSnf: Decimal;
     let quantity: Decimal;
 
     try {
       rawFat = new Decimal(input.fat.toString());
-      rawSnf = new Decimal(input.snf.toString());
+      rawSnf =
+        input.snf !== undefined && input.snf !== null && input.snf !== ""
+          ? new Decimal(input.snf.toString())
+          : new Decimal("0");
       quantity = new Decimal(input.quantity.toString());
     } catch {
       throw new ApiError(400, "Invalid numeric format for fat, snf, or quantity");
     }
 
-    if (rawFat.lessThanOrEqualTo(0) || rawSnf.lessThanOrEqualTo(0)) {
-      throw new ApiError(400, "Fat and SNF must be greater than 0");
+    if (rawFat.lessThanOrEqualTo(0)) {
+      throw new ApiError(400, "Fat must be greater than 0");
+    }
+    if (!isFatOnly && rawSnf.lessThanOrEqualTo(0)) {
+      throw new ApiError(400, "SNF must be greater than 0");
     }
     if (quantity.lessThanOrEqualTo(0)) {
       throw new ApiError(400, "Quantity (litres) must be greater than 0");
@@ -71,7 +97,7 @@ export class RateCalculationService {
     // 2. Enforce Fat/SNF Truncation to 1 decimal place (Step 0.1)
     // Example: 3.55 -> 3.5 | 8.27 -> 8.2
     const appliedFat = this.truncateQualityStep(rawFat);
-    const appliedSnf = this.truncateQualityStep(rawSnf);
+    const appliedSnf = isFatOnly ? new Decimal("0.0") : this.truncateQualityStep(rawSnf);
 
     const targetDate = collectionDate instanceof Date ? collectionDate : new Date(collectionDate);
     if (isNaN(targetDate.getTime())) {
@@ -81,7 +107,7 @@ export class RateCalculationService {
     // 3, 4 & 5. Find applicable chart, verify validity, and load configuration
     const chart = await this.getActiveChart(dairyId, milkType, targetDate);
 
-    return await this.executeCalculationForChart(chart, quantity, appliedFat, appliedSnf, milkType);
+    return await this.executeCalculationForChart(chart, quantity, appliedFat, appliedSnf, milkType, isFatOnly);
   }
 
   /**
@@ -105,14 +131,17 @@ export class RateCalculationService {
 
     try {
       rawFat = new Decimal(input.fat.toString());
-      rawSnf = new Decimal(input.snf.toString());
+      rawSnf =
+        input.snf !== undefined && input.snf !== null && input.snf !== ""
+          ? new Decimal(input.snf.toString())
+          : new Decimal("0");
       quantity = new Decimal(input.quantity.toString());
     } catch {
       throw new ApiError(400, "Invalid numeric format for fat, snf, or quantity");
     }
 
-    if (rawFat.lessThanOrEqualTo(0) || rawSnf.lessThanOrEqualTo(0)) {
-      throw new ApiError(400, "Fat and SNF must be greater than 0");
+    if (rawFat.lessThanOrEqualTo(0)) {
+      throw new ApiError(400, "Fat must be greater than 0");
     }
     if (quantity.lessThanOrEqualTo(0)) {
       throw new ApiError(400, "Quantity (litres) must be greater than 0");
@@ -176,7 +205,8 @@ export class RateCalculationService {
     quantity: Decimal,
     appliedFat: Decimal,
     appliedSnf: Decimal,
-    milkType: MilkType
+    milkType: MilkType,
+    isFatOnly = false
   ): Promise<RateCalculationResult> {
     // 6 & 7. Call corresponding calculator and apply rounding
     let rawRate: Decimal;
@@ -188,6 +218,7 @@ export class RateCalculationService {
         rateChartId: chart.id,
         appliedFat,
         appliedSnf,
+        fatOnly: isFatOnly,
         minFat: chart.minFat ? new Decimal(chart.minFat) : null,
         maxFat: chart.maxFat ? new Decimal(chart.maxFat) : null,
         minSnf: chart.minSnf ? new Decimal(chart.minSnf) : null,
@@ -202,7 +233,9 @@ export class RateCalculationService {
         appliedFat: appliedFat.toFixed(1),
         appliedSnf: appliedSnf.toFixed(1),
         rawRate: rawRate.toString(),
-        formulaDescription: `Matrix cell lookup for Fat ${appliedFat.toFixed(1)} and SNF ${appliedSnf.toFixed(1)}`,
+        formulaDescription: isFatOnly
+          ? `Matrix lookup for Fat ${appliedFat.toFixed(1)} (FAT-only mode)`
+          : `Matrix cell lookup for Fat ${appliedFat.toFixed(1)} and SNF ${appliedSnf.toFixed(1)}`,
       };
     } else if (chart.method === RateCalculationMethod.BASE_DIFFERENTIAL) {
       if (!chart.differential) {
@@ -212,10 +245,19 @@ export class RateCalculationService {
         );
       }
 
+      const effectiveConfig = isFatOnly
+        ? {
+            ...chart.differential,
+            snfDifferential: "0",
+            minSnf: null,
+            maxSnf: null,
+          }
+        : chart.differential;
+
       const diffResult = calculateDifferentialRate({
         appliedFat,
         appliedSnf,
-        config: chart.differential,
+        config: effectiveConfig,
       });
 
       rawRate = diffResult.rawRate;

@@ -1,13 +1,14 @@
-import { MilkType, RateCalculationMethod } from "@prisma/client";
+import { CollectionType, MilkType, RateCalculationMethod } from "@prisma/client";
 import { Decimal } from "../../../utils/decimal.js";
 
 export interface CalculateMilkRateInput {
   dairyId: string; // adminId representing dairy owner
   milkType: MilkType;
   fat: string | number | Decimal;
-  snf: string | number | Decimal;
+  snf?: string | number | Decimal | null;
   quantity: string | number | Decimal;
   collectionDate?: Date | string;
+  collectionType?: CollectionType;
 }
 
 export interface CalculationDetails {

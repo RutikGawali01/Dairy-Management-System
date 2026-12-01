@@ -335,6 +335,7 @@ export default function Dashboard() {
   };
   const [currentClock, setCurrentClock] = useState(() => new Date());
   const activeAdminConfig = profile || user;
+  const isFatOnlyMode = activeAdminConfig?.collectionType === 'FAT_BASED';
   const configuredCollectionShift = activeAdminConfig?.collectionShift || 'BOTH';
   const autoShiftInfo = resolveAutoShift(activeAdminConfig, currentClock);
   const milkShift = autoShiftInfo.shift;
@@ -545,6 +546,7 @@ export default function Dashboard() {
     fat: milkFat,
     snf: milkSnf,
     quantity: milkQty,
+    isFatOnly: isFatOnlyMode,
   });
 
   const liveRate = parseFloat(liveCalc.rate) || 0;
@@ -893,7 +895,7 @@ export default function Dashboard() {
       milkType: foundFarmer.milkType,
       quantity: qty,
       fat: fat || 0,
-      snf: snf || 0,
+      ...(isFatOnlyMode ? {} : { snf: snf || 0 }),
       shift: milkShift,
       date: todayStr,
       rate: liveRate,
@@ -1617,14 +1619,18 @@ export default function Dashboard() {
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              milkSnfInputRef.current?.focus();
+                              if (isFatOnlyMode) {
+                                milkSaveBtnRef.current?.focus();
+                              } else {
+                                milkSnfInputRef.current?.focus();
+                              }
                               return;
                             }
                             handleMilkArrowNav(e, {
                               left: milkQtyInputRef,
                               up: farmerCodeInputRef,
-                              right: milkSnfInputRef,
-                              down: milkSnfInputRef,
+                              right: isFatOnlyMode ? milkSaveBtnRef : milkSnfInputRef,
+                              down: isFatOnlyMode ? milkSaveBtnRef : milkSnfInputRef,
                             });
                           }}
                           placeholder="0.0"
@@ -1632,27 +1638,29 @@ export default function Dashboard() {
                           required
                         />
                       </div>
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'snfLabel')}</label>
-                        <input
-                          ref={milkSnfInputRef}
-                          type="text"
-                          inputMode="decimal"
-                          disabled={!autoShiftInfo.isWithinWindow}
-                          value={milkSnf}
-                          onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
-                          onKeyDown={(e) => {
-                            handleMilkArrowNav(e, {
-                              left: milkFatInputRef,
-                              up: farmerCodeInputRef,
-                              right: milkSaveBtnRef,
-                              down: milkSaveBtnRef,
-                            });
-                          }}
-                          placeholder="0.0"
-                          className="mt-1.5 w-full light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-semibold tabular-nums"
-                        />
-                      </div>
+                      {!isFatOnlyMode && (
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700">{t('dashboard', 'snfLabel')}</label>
+                          <input
+                            ref={milkSnfInputRef}
+                            type="text"
+                            inputMode="decimal"
+                            disabled={!autoShiftInfo.isWithinWindow}
+                            value={milkSnf}
+                            onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
+                            onKeyDown={(e) => {
+                              handleMilkArrowNav(e, {
+                                left: milkFatInputRef,
+                                up: farmerCodeInputRef,
+                                right: milkSaveBtnRef,
+                                down: milkSaveBtnRef,
+                              });
+                            }}
+                            placeholder="0.0"
+                            className="mt-1.5 w-full light-input rounded-lg text-lg py-3 px-3 text-center font-mono font-semibold tabular-nums"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1662,8 +1670,8 @@ export default function Dashboard() {
                       type="submit"
                       onKeyDown={(e) => {
                         handleMilkArrowNav(e, {
-                          left: milkSnfInputRef,
-                          up: milkSnfInputRef,
+                          left: isFatOnlyMode ? milkFatInputRef : milkSnfInputRef,
+                          up: isFatOnlyMode ? milkFatInputRef : milkSnfInputRef,
                         });
                       }}
                       disabled={!autoShiftInfo.isWithinWindow || liveCalc.isLoading || liveCalc.isUnavailable || liveRate <= 0}
@@ -1744,12 +1752,14 @@ export default function Dashboard() {
                         {milkFat || '0.0'}%
                       </p>
                     </div>
-                    <div className="bg-purple-50/60 border border-purple-200/80 rounded-xl p-4 text-center">
-                      <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">SNF %</p>
-                      <p className="text-2xl font-black text-purple-700 font-mono tabular-nums mt-1">
-                        {milkSnf || '0.0'}%
-                      </p>
-                    </div>
+                    {!isFatOnlyMode && (
+                      <div className="bg-purple-50/60 border border-purple-200/80 rounded-xl p-4 text-center">
+                        <p className="text-xs font-bold text-gray-600 uppercase tracking-wider">SNF %</p>
+                        <p className="text-2xl font-black text-purple-700 font-mono tabular-nums mt-1">
+                          {milkSnf || '0.0'}%
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 

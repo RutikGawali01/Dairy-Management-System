@@ -399,7 +399,7 @@ export class RateChartService {
     id: string,
     params: {
       fat: number | string;
-      snf: number | string;
+      snf?: number | string;
       quantity?: number | string;
       collectionDate?: string;
     }

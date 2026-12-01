@@ -7,6 +7,7 @@ interface RateTableCalculationInput {
   rateChartId: string;
   appliedFat: Decimal;
   appliedSnf: Decimal;
+  fatOnly?: boolean;
   minFat?: Decimal | null;
   maxFat?: Decimal | null;
   minSnf?: Decimal | null;
@@ -28,7 +29,7 @@ export interface RateTableResult {
 export async function calculateTableRate(
   input: RateTableCalculationInput
 ): Promise<RateTableResult> {
-  const { rateChartId, appliedFat, appliedSnf, minFat, maxFat, minSnf, maxSnf } = input;
+  const { rateChartId, appliedFat, appliedSnf, fatOnly = false, minFat, maxFat, minSnf, maxSnf } = input;
 
   // 1. Boundary Guardrails
   if (minFat && appliedFat.lessThan(minFat)) {
@@ -37,16 +38,18 @@ export async function calculateTableRate(
   if (maxFat && appliedFat.greaterThan(maxFat)) {
     throw new ApiError(400, `Fat ${appliedFat} is above maximum allowed chart threshold (${maxFat})`);
   }
-  if (minSnf && appliedSnf.lessThan(minSnf)) {
+  if (!fatOnly && minSnf && appliedSnf.lessThan(minSnf)) {
     throw new ApiError(400, `SNF ${appliedSnf} is below minimum allowed chart threshold (${minSnf})`);
   }
-  if (maxSnf && appliedSnf.greaterThan(maxSnf)) {
+  if (!fatOnly && maxSnf && appliedSnf.greaterThan(maxSnf)) {
     throw new ApiError(400, `SNF ${appliedSnf} is above maximum allowed chart threshold (${maxSnf})`);
   }
 
   const fatStr = appliedFat.toFixed(1);
   const snfStr = appliedSnf.toFixed(1);
-  const cacheKey = `rate_cell:${rateChartId}:${fatStr}:${snfStr}`;
+  const cacheKey = fatOnly
+    ? `rate_cell:${rateChartId}:${fatStr}:FAT_ONLY`
+    : `rate_cell:${rateChartId}:${fatStr}:${snfStr}`;
 
   // 2. High-speed Redis Cache Lookup (< 0.5 ms)
   if (isRedisConnected()) {
@@ -67,20 +70,41 @@ export async function calculateTableRate(
   }
 
   // 3. Database Fallback via Composite Index @@index([rateChartId, fat, snf])
-  const cell = await prisma.rateChartCell.findUnique({
-    where: {
-      rateChartId_fat_snf: {
+  let cell: { rate: any } | null = null;
+  if (fatOnly) {
+    const fatCells = await prisma.rateChartCell.findMany({
+      where: {
         rateChartId,
         fat: new Decimal(fatStr),
-        snf: new Decimal(snfStr),
       },
-    },
-  });
+      orderBy: { snf: "asc" },
+    });
+    if (fatCells.length > 0) {
+      // Prefer standard 8.5 SNF column if present in a FAT+SNF table, otherwise closest to 8.5
+      cell = fatCells.reduce((best, curr) => {
+        const bestDiff = Math.abs(Number(best.snf) - 8.5);
+        const currDiff = Math.abs(Number(curr.snf) - 8.5);
+        return currDiff < bestDiff ? curr : best;
+      }, fatCells[0]);
+    }
+  } else {
+    cell = await prisma.rateChartCell.findUnique({
+      where: {
+        rateChartId_fat_snf: {
+          rateChartId,
+          fat: new Decimal(fatStr),
+          snf: new Decimal(snfStr),
+        },
+      },
+    });
+  }
 
   if (!cell) {
     throw new ApiError(
       404,
-      `No rate configured in table for Fat ${fatStr} and SNF ${snfStr}`
+      fatOnly
+        ? `No rate configured in table for Fat ${fatStr}`
+        : `No rate configured in table for Fat ${fatStr} and SNF ${snfStr}`
     );
   }
 

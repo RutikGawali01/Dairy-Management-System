@@ -9,6 +9,7 @@ interface UseLiveRateCalculatorProps {
   quantity: string | number;
   collectionDate?: string;
   debounceMs?: number;
+  isFatOnly?: boolean;
 }
 
 export interface LiveRateCalculatorState {
@@ -33,6 +34,7 @@ export function useLiveRateCalculator({
   quantity,
   collectionDate,
   debounceMs = 120,
+  isFatOnly = false,
 }: UseLiveRateCalculatorProps): LiveRateCalculatorState {
   const [result, setResult] = useState<CalculateRateResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -45,7 +47,7 @@ export function useLiveRateCalculator({
     const numQty = parseFloat(String(quantity));
 
     // Reset if inputs are missing or invalid
-    if (!milkType || isNaN(numFat) || numFat <= 0 || isNaN(numSnf) || numSnf <= 0) {
+    if (!milkType || isNaN(numFat) || numFat <= 0 || (!isFatOnly && (isNaN(numSnf) || numSnf <= 0))) {
       setResult(null);
       setError(null);
       setIsUnavailable(false);
@@ -55,7 +57,7 @@ export function useLiveRateCalculator({
 
     const qtyForTotal = isNaN(numQty) || numQty <= 0 ? 1 : numQty;
     const dateKey = collectionDate ? collectionDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
-    const cacheKey = `${milkType}:${numFat}:${numSnf}:${dateKey}`;
+    const cacheKey = `${milkType}:${numFat}:${isFatOnly ? 'FAT_ONLY' : numSnf}:${dateKey}`;
     const cached = rateCalcCache.get(cacheKey);
     if (cached) {
       const rateNum = parseFloat(cached.rate) || 0;
@@ -88,7 +90,7 @@ export function useLiveRateCalculator({
         const calcRes = await rateChartApi.calculateRate({
           milkType,
           fat: numFat,
-          snf: numSnf,
+          snf: isFatOnly ? 0 : numSnf,
           quantity: qtyForTotal,
           collectionDate: validDateIso,
         });
@@ -113,7 +115,7 @@ export function useLiveRateCalculator({
     return () => {
       clearTimeout(timer);
     };
-  }, [milkType, fat, snf, quantity, collectionDate, debounceMs]);
+  }, [milkType, fat, snf, quantity, collectionDate, debounceMs, isFatOnly]);
 
   return {
     result,

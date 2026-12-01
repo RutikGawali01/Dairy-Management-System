@@ -107,9 +107,12 @@ export const previewRateSchema = z.object({
   fat: z.union([z.number(), z.string()]).refine((v) => !isNaN(Number(v)) && Number(v) > 0, {
     message: "Fat must be greater than 0",
   }),
-  snf: z.union([z.number(), z.string()]).refine((v) => !isNaN(Number(v)) && Number(v) > 0, {
-    message: "SNF must be greater than 0",
-  }),
+  snf: z
+    .union([z.number(), z.string()])
+    .optional()
+    .refine((v) => v === undefined || v === "" || (!isNaN(Number(v)) && Number(v) >= 0), {
+      message: "SNF must be a valid non-negative number",
+    }),
   quantity: z
     .union([z.number(), z.string()])
     .default(1)

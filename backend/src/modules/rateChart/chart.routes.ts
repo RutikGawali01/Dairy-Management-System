@@ -49,6 +49,7 @@ router.post(
       snf: validated.snf,
       quantity: validated.quantity,
       collectionDate: validated.collectionDate,
+      collectionType: req.user.collectionType,
     });
 
     res.status(200).json(new ApiResponse(200, "Calculated milk rate", result));
