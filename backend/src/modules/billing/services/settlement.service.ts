@@ -484,6 +484,11 @@ export class SettlementService {
           .toString('hex')
           .toUpperCase()}`;
 
+        const adminRow = await tx.admin.findUnique({
+          where: { id: adminId },
+          select: { paymentPeriod: true },
+        });
+
         const settlement = await tx.billSettlement.create({
           data: {
             settlementNumber,
@@ -491,6 +496,7 @@ export class SettlementService {
             customerId: dto.farmerId,
             cycleStartDate,
             cycleEndDate,
+            paymentPeriod: adminRow?.paymentPeriod ?? null,
             totalLitres: totalLitresDec.toDecimalPlaces(2, MoneyDecimal.ROUND_HALF_UP).toFixed(2),
             avgFat: avgFatDec.toFixed(2),
             avgSnf: avgSnfDec.toFixed(2),

@@ -25,6 +25,42 @@ function formatMoney(value: Decimal.Value): string {
  * Strictly read-only service for querying finalized/cancelled settlement history
  * and historical settlement snapshots.
  */
+function resolveSettlementCycleLabel(
+  paymentPeriod: string | null | undefined,
+  startYmd: string,
+  endYmd: string
+): string {
+  const labels: Record<string, string> = {
+    DAILY: 'Daily',
+    WEEKLY: '7 Days (Weekly)',
+    TEN_DAY: '10 Days',
+    BIWEEKLY: '15 Days',
+    MONTHLY: 'Monthly',
+  };
+  if (paymentPeriod && labels[paymentPeriod]) {
+    return labels[paymentPeriod];
+  }
+
+  // Fallback inference for historical settlements created before paymentPeriod was persisted
+  if (startYmd === endYmd) return 'Daily';
+  const [sy, sm, sd] = startYmd.split('-').map(Number);
+  const [ey, em, ed] = endYmd.split('-').map(Number);
+  if (sy === ey && sm === em) {
+    const monthEnd = new Date(Date.UTC(sy, sm, 0)).getUTCDate();
+    if (sd === 1 && ed === monthEnd) return 'Monthly';
+    if ((sd === 1 && ed === 15) || (sd === 16 && ed === monthEnd)) return '15 Days';
+    if ((sd === 1 && ed === 10) || (sd === 11 && ed === 20) || (sd === 21 && ed === monthEnd)) {
+      return '10 Days';
+    }
+  }
+  const diffDays =
+    Math.round(
+      (Date.UTC(ey, em - 1, ed) - Date.UTC(sy, sm - 1, sd)) / (1000 * 60 * 60 * 24)
+    ) + 1;
+  if (diffDays === 7) return '7 Days (Weekly)';
+  return 'CUSTOM';
+}
+
 export class SettlementHistoryService {
   public static async listSettlements(
     adminId: string,
@@ -276,7 +312,11 @@ export class SettlementHistoryService {
       billingPeriod: {
         startDate: formatIstDate(settlement.cycleStartDate),
         endDate: formatIstDate(settlement.cycleEndDate),
-        cycleType: settlement.paymentPeriod ?? 'CUSTOM',
+        cycleType: resolveSettlementCycleLabel(
+          settlement.paymentPeriod,
+          formatIstDate(settlement.cycleStartDate),
+          formatIstDate(settlement.cycleEndDate)
+        ),
       },
       milkCollections,
       feedAllocations,
