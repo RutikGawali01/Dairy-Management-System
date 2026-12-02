@@ -53,9 +53,9 @@ class DairyToolsTest {
 
     @Test
     void returnsStructuredResultForValidCollectionAndFeedAndAnalyticsCalls() {
-        when(backendClient.getTodayCollection("dairy-1", 1, 20))
+        when(backendClient.getTodayCollection("dairy-1", 1, 10))
                 .thenReturn("{\"success\":true,\"data\":{\"summary\":{\"totalLitres\":420.5}}}");
-        when(backendClient.getFeedStock("dairy-1", 1, 20))
+        when(backendClient.getFeedStock("dairy-1", 1, 10))
                 .thenReturn("{\"success\":true,\"data\":{\"totalStockQuantity\":50}}");
         when(backendClient.getDailyAnalytics("dairy-1", "2026-12-01", "2026-12-02", 1, 20))
                 .thenReturn("{\"success\":true,\"data\":{\"items\":[]}}");
@@ -69,8 +69,8 @@ class DairyToolsTest {
         assertThat(feed.success()).isTrue();
         assertThat(analytics.success()).isTrue();
 
-        verify(backendClient).getTodayCollection("dairy-1", 1, 20);
-        verify(backendClient).getFeedStock("dairy-1", 1, 20);
+        verify(backendClient).getTodayCollection("dairy-1", 1, 10);
+        verify(backendClient).getFeedStock("dairy-1", 1, 10);
         verify(backendClient).getDailyAnalytics("dairy-1", "2026-12-01", "2026-12-02", 1, 20);
     }
 

@@ -65,7 +65,7 @@ public final class ToolValidation {
     }
 
     public static int normalizeLimit(Integer limit) {
-        int resolved = limit != null ? limit : 20;
+        int resolved = limit != null ? limit : 10;
         if (resolved < 1 || resolved > 100) {
             throw new IllegalArgumentException("limit must be between 1 and 100");
         }

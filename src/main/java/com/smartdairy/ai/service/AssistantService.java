@@ -55,11 +55,9 @@ public class AssistantService {
         String tenantId = StringUtils.hasText(request.tenantId()) ? request.tenantId() : "default";
         TenantContext.setContext(tenantId, TenantContext.DEFAULT_ROLE);
         try {
-            String backendContext = dairyBackendClient.fetchFarmSummary(tenantId);
-
             String renderedSystemPrompt = systemPromptTemplate.render(Map.of(
                     "tenantId", tenantId,
-                    "backendContext", backendContext
+                    "backendContext", "Use available tools to fetch live dairy data when needed."
             ));
 
             Object[] authorizedTools = toolRegistry.getToolsForRole(TenantContext.getRole());

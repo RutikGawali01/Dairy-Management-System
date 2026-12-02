@@ -29,6 +29,7 @@ spring:
         options:
           model: ${AI_MODEL:openrouter/free}
           temperature: 0.2
+          max-tokens: ${AI_MAX_TOKENS:500}
 
 management:
   endpoints:
