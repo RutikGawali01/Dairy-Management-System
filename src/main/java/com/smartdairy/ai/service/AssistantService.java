@@ -11,6 +11,9 @@ import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.tools.ToolRegistry;
 import com.smartdairy.ai.tools.dto.ToolResult;
+import com.smartdairy.ai.voice.SpeechService;
+import com.smartdairy.ai.voice.dto.SpeechResponse;
+import com.smartdairy.ai.voice.dto.VoiceOutputMode;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
@@ -38,15 +41,18 @@ public class AssistantService {
     private final ChatClient chatClient;
     private final ConversationService conversationService;
     private final ToolRegistry toolRegistry;
+    private final SpeechService speechService;
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
                             ModelConfig modelConfig,
                             ConversationService conversationService,
-                            ToolRegistry toolRegistry) {
+                            ToolRegistry toolRegistry,
+                            SpeechService speechService) {
         this.chatClient = chatClient;
         this.conversationService = conversationService;
         this.toolRegistry = toolRegistry;
+        this.speechService = speechService;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
 
@@ -90,15 +96,32 @@ public class AssistantService {
                     .content();
 
             ToolResult lastTool = TenantContext.getLastToolResult();
-            if (lastTool != null && lastTool.success()) {
-                return AssistantResponse.completed(
+            AssistantResponseType responseType = (lastTool != null && lastTool.success())
+                    ? mapResponseType(lastTool.domain())
+                    : AssistantResponseType.TEXT;
+            var responseData = (lastTool != null && lastTool.success()) ? lastTool.data() : null;
+
+            SpeechResponse speech = null;
+            VoiceOutputMode mode = request.voiceOutputMode() != null
+                    ? request.voiceOutputMode()
+                    : VoiceOutputMode.TEXT_ONLY;
+            if (mode == VoiceOutputMode.VOICE_ONLY || mode == VoiceOutputMode.TEXT_AND_VOICE) {
+                speech = speechService.tryGenerateForAssistant(
                         answer,
-                        conversation.getId(),
-                        mapResponseType(lastTool.domain()),
-                        lastTool.data()
+                        request.language(),
+                        request.voice(),
+                        dairyId,
+                        userId
                 );
             }
-            return AssistantResponse.completed(answer, conversation.getId());
+
+            return AssistantResponse.completed(
+                    answer,
+                    conversation.getId(),
+                    responseType,
+                    responseData,
+                    speech
+            );
         } finally {
             TenantContext.clear();
         }

@@ -8,9 +8,15 @@ import com.smartdairy.ai.dto.ConversationSummaryDto;
 import com.smartdairy.ai.dto.UpdateConversationRequest;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.service.ConversationService;
+import com.smartdairy.ai.voice.AudioCacheService;
+import com.smartdairy.ai.voice.SpeechService;
 import com.smartdairy.ai.voice.VoiceAssistantService;
+import com.smartdairy.ai.voice.dto.SpeechRequest;
+import com.smartdairy.ai.voice.dto.SpeechResponse;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -40,13 +46,16 @@ public class AssistantController {
     private final AssistantService assistantService;
     private final ConversationService conversationService;
     private final VoiceAssistantService voiceAssistantService;
+    private final SpeechService speechService;
 
     public AssistantController(AssistantService assistantService,
                                ConversationService conversationService,
-                               VoiceAssistantService voiceAssistantService) {
+                               VoiceAssistantService voiceAssistantService,
+                               SpeechService speechService) {
         this.assistantService = assistantService;
         this.conversationService = conversationService;
         this.voiceAssistantService = voiceAssistantService;
+        this.speechService = speechService;
     }
 
     @PostMapping(value = "/voice", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -66,6 +75,43 @@ public class AssistantController {
                 .thenApply(ResponseEntity::ok);
     }
 
+    @PostMapping("/speech")
+    public ResponseEntity<SpeechResponse> generateSpeech(
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId,
+            @Valid @RequestBody SpeechRequest request) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        return ResponseEntity.ok(speechService.generateSpeech(
+                request.text(),
+                request.language(),
+                request.voice(),
+                dairyId,
+                userId
+        ));
+    }
+
+    @GetMapping(value = "/speech/audio/{audioId}", produces = "audio/mpeg")
+    public ResponseEntity<byte[]> streamSpeechAudio(
+            @PathVariable String audioId,
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        AudioCacheService.CachedAudio audio = speechService.getAuthorizedAudio(audioId, dairyId, userId);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/mpeg"))
+                .contentLength(audio.bytes().length)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"response.mp3\"")
+                .body(audio.bytes());
+    }
+
     @PostMapping("/chat")
     public CompletableFuture<ResponseEntity<AssistantResponse>> chat(
             @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
@@ -75,7 +121,10 @@ public class AssistantController {
                 request.message(),
                 StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId(),
                 request.conversationId(),
-                StringUtils.hasText(headerUserId) ? headerUserId : request.userId()
+                StringUtils.hasText(headerUserId) ? headerUserId : request.userId(),
+                request.voiceOutputMode(),
+                request.language(),
+                request.voice()
         );
         return assistantService.chat(resolved).thenApply(ResponseEntity::ok);
     }

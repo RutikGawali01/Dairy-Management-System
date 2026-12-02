@@ -1,5 +1,6 @@
 package com.smartdairy.ai.dto;
 
+import com.smartdairy.ai.voice.dto.VoiceOutputMode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -18,13 +19,25 @@ public record AssistantRequest(
         String conversationId,
 
         @Size(max = 64, message = "userId must not exceed 64 characters")
-        String userId
+        String userId,
+
+        VoiceOutputMode voiceOutputMode,
+
+        @Size(max = 16, message = "language must not exceed 16 characters")
+        String language,
+
+        @Size(max = 64, message = "voice must not exceed 64 characters")
+        String voice
 ) {
     public AssistantRequest(String message) {
-        this(message, null, null, null);
+        this(message, null, null, null, null, null, null);
     }
 
     public AssistantRequest(String message, String tenantId, String conversationId) {
-        this(message, tenantId, conversationId, null);
+        this(message, tenantId, conversationId, null, null, null, null);
+    }
+
+    public AssistantRequest(String message, String tenantId, String conversationId, String userId) {
+        this(message, tenantId, conversationId, userId, null, null, null);
     }
 }
