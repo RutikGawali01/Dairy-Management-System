@@ -1,11 +1,11 @@
 package com.smartdairy.ai.client;
 
+import com.smartdairy.ai.tools.dto.ToolResult;
 import org.springframework.util.StringUtils;
 
 /**
- * Holds the immutable authenticated dairy/tenant ID, user ID, role, and active conversation ID
- * for the current request. Tools read from this context so the LLM can never choose its own
- * dairy ID, user ID, or role.
+ * Holds the immutable authenticated dairy/tenant ID, user ID, role, active conversation ID,
+ * and last tool execution result for the current request.
  */
 public final class TenantContext {
 
@@ -16,6 +16,7 @@ public final class TenantContext {
     private static final ThreadLocal<String> CURRENT_USER = new ThreadLocal<>();
     private static final ThreadLocal<String> CURRENT_ROLE = new ThreadLocal<>();
     private static final ThreadLocal<String> CURRENT_CONVERSATION = new ThreadLocal<>();
+    private static final ThreadLocal<ToolResult> LAST_TOOL_RESULT = new ThreadLocal<>();
 
     private TenantContext() {
     }
@@ -57,10 +58,19 @@ public final class TenantContext {
         return CURRENT_CONVERSATION.get();
     }
 
+    public static void setLastToolResult(ToolResult result) {
+        LAST_TOOL_RESULT.set(result);
+    }
+
+    public static ToolResult getLastToolResult() {
+        return LAST_TOOL_RESULT.get();
+    }
+
     public static void clear() {
         CURRENT_TENANT.remove();
         CURRENT_USER.remove();
         CURRENT_ROLE.remove();
         CURRENT_CONVERSATION.remove();
+        LAST_TOOL_RESULT.remove();
     }
 }

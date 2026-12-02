@@ -4,11 +4,13 @@ import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.config.ModelConfig;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
+import com.smartdairy.ai.dto.AssistantResponseType;
 import com.smartdairy.ai.entity.AiConversationEntity;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.tools.ToolRegistry;
+import com.smartdairy.ai.tools.dto.ToolResult;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
@@ -87,10 +89,32 @@ public class AssistantService {
                     .call()
                     .content();
 
+            ToolResult lastTool = TenantContext.getLastToolResult();
+            if (lastTool != null && lastTool.success()) {
+                return AssistantResponse.completed(
+                        answer,
+                        conversation.getId(),
+                        mapResponseType(lastTool.domain()),
+                        lastTool.data()
+                );
+            }
             return AssistantResponse.completed(answer, conversation.getId());
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private static AssistantResponseType mapResponseType(String domain) {
+        if (domain == null) {
+            return AssistantResponseType.TEXT;
+        }
+        return switch (domain.toLowerCase()) {
+            case "collection" -> AssistantResponseType.COLLECTION_SUMMARY;
+            case "farmer" -> AssistantResponseType.FARMER_DETAILS;
+            case "feed" -> AssistantResponseType.INVENTORY_SUMMARY;
+            case "expense", "analytics" -> AssistantResponseType.ANALYTICS;
+            default -> AssistantResponseType.TEXT;
+        };
     }
 
     @SuppressWarnings("unused")

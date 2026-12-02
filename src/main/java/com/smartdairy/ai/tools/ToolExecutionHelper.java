@@ -54,7 +54,9 @@ public class ToolExecutionHelper {
 
             JsonNode dataNode = node.has("data") ? node.get("data") : node;
             recordExecution(tenantId, domain, action, true, null);
-            return ToolResult.ok(domain, action, dataNode);
+            ToolResult result = ToolResult.ok(domain, action, dataNode);
+            TenantContext.setLastToolResult(result);
+            return result;
         } catch (IllegalArgumentException | SecurityException ex) {
             log.warn("Tool validation/permission error [{}.{}]: {}", domain, action, ex.getMessage());
             recordExecution(tenantId, domain, action, false, ex.getMessage());
