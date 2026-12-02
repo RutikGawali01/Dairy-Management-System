@@ -7,7 +7,7 @@ import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
-import com.smartdairy.ai.tools.DairyReadTools;
+import com.smartdairy.ai.tools.ToolRegistry;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
@@ -23,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Orchestrates prompt rendering, backend context enrichment, tool registration, and resilient LLM execution.
+ * Orchestrates prompt rendering, role-scoped tool registration, and resilient LLM execution.
  */
 @Service
 public class AssistantService {
@@ -32,16 +32,16 @@ public class AssistantService {
 
     private final ChatClient chatClient;
     private final DairyBackendClient dairyBackendClient;
-    private final DairyReadTools dairyReadTools;
+    private final ToolRegistry toolRegistry;
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
                             ModelConfig modelConfig,
                             DairyBackendClient dairyBackendClient,
-                            DairyReadTools dairyReadTools) {
+                            ToolRegistry toolRegistry) {
         this.chatClient = chatClient;
         this.dairyBackendClient = dairyBackendClient;
-        this.dairyReadTools = dairyReadTools;
+        this.toolRegistry = toolRegistry;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
 
@@ -53,7 +53,7 @@ public class AssistantService {
 
     private AssistantResponse executeChat(AssistantRequest request) {
         String tenantId = StringUtils.hasText(request.tenantId()) ? request.tenantId() : "default";
-        TenantContext.setTenantId(tenantId);
+        TenantContext.setContext(tenantId, TenantContext.DEFAULT_ROLE);
         try {
             String backendContext = dairyBackendClient.fetchFarmSummary(tenantId);
 
@@ -62,10 +62,12 @@ public class AssistantService {
                     "backendContext", backendContext
             ));
 
+            Object[] authorizedTools = toolRegistry.getToolsForRole(TenantContext.getRole());
+
             String answer = chatClient.prompt()
                     .system(renderedSystemPrompt)
                     .user(request.message())
-                    .tools(dairyReadTools)
+                    .tools(authorizedTools)
                     .call()
                     .content();
 
