@@ -1,11 +1,13 @@
 package com.smartdairy.ai.service;
 
 import com.smartdairy.ai.client.DairyBackendClient;
+import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.config.ModelConfig;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
+import com.smartdairy.ai.tools.DairyReadTools;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
@@ -21,7 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Orchestrates prompt rendering, backend context enrichment, and resilient LLM execution.
+ * Orchestrates prompt rendering, backend context enrichment, tool registration, and resilient LLM execution.
  */
 @Service
 public class AssistantService {
@@ -30,13 +32,16 @@ public class AssistantService {
 
     private final ChatClient chatClient;
     private final DairyBackendClient dairyBackendClient;
+    private final DairyReadTools dairyReadTools;
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
                             ModelConfig modelConfig,
-                            DairyBackendClient dairyBackendClient) {
+                            DairyBackendClient dairyBackendClient,
+                            DairyReadTools dairyReadTools) {
         this.chatClient = chatClient;
         this.dairyBackendClient = dairyBackendClient;
+        this.dairyReadTools = dairyReadTools;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
 
@@ -48,20 +53,26 @@ public class AssistantService {
 
     private AssistantResponse executeChat(AssistantRequest request) {
         String tenantId = StringUtils.hasText(request.tenantId()) ? request.tenantId() : "default";
-        String backendContext = dairyBackendClient.fetchFarmSummary(tenantId);
+        TenantContext.setTenantId(tenantId);
+        try {
+            String backendContext = dairyBackendClient.fetchFarmSummary(tenantId);
 
-        String renderedSystemPrompt = systemPromptTemplate.render(Map.of(
-                "tenantId", tenantId,
-                "backendContext", backendContext
-        ));
+            String renderedSystemPrompt = systemPromptTemplate.render(Map.of(
+                    "tenantId", tenantId,
+                    "backendContext", backendContext
+            ));
 
-        String answer = chatClient.prompt()
-                .system(renderedSystemPrompt)
-                .user(request.message())
-                .call()
-                .content();
+            String answer = chatClient.prompt()
+                    .system(renderedSystemPrompt)
+                    .user(request.message())
+                    .tools(dairyReadTools)
+                    .call()
+                    .content();
 
-        return AssistantResponse.completed(answer);
+            return AssistantResponse.completed(answer);
+        } finally {
+            TenantContext.clear();
+        }
     }
 
     @SuppressWarnings("unused")
