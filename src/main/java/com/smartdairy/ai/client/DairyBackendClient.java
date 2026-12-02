@@ -80,14 +80,6 @@ public class DairyBackendClient {
     }
 
     @CircuitBreaker(name = "dairyBackend", fallbackMethod = "fallbackApiCall")
-    public String getPendingPayments(String adminId, int page, int limit) {
-        return executeGet(adminId, uri -> uri.path("/api/ai/payments/pending")
-                .queryParam("page", page)
-                .queryParam("limit", limit)
-                .build());
-    }
-
-    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "fallbackApiCall")
     public String getFeedStock(String adminId, int page, int limit) {
         return executeGet(adminId, uri -> uri.path("/api/ai/feed/stock")
                 .queryParam("page", page)

@@ -58,11 +58,6 @@ public class DairyReadTools {
         return backendClient.getFarmerLedger(requireTenant(), farmerIdOrCode, startDate, endDate);
     }
 
-    @Tool(description = "Get pending farmer payments and total pending payout amount")
-    public String getPendingPayments() {
-        return backendClient.getPendingPayments(requireTenant(), 1, 20);
-    }
-
     @Tool(description = "Get available feed inventory stock and valuation")
     public String getFeedStock() {
         return backendClient.getFeedStock(requireTenant(), 1, 20);
