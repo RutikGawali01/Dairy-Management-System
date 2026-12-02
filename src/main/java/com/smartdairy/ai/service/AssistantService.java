@@ -1,18 +1,20 @@
 package com.smartdairy.ai.service;
 
-import com.smartdairy.ai.client.DairyBackendClient;
 import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.config.ModelConfig;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
+import com.smartdairy.ai.entity.AiConversationEntity;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
+import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.tools.ToolRegistry;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.prompt.SystemPromptTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -23,7 +25,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Orchestrates prompt rendering, role-scoped tool registration, and resilient LLM execution.
+ * Orchestrates conversation resolution, Spring AI ChatMemory, role-scoped tool registration,
+ * and resilient LLM execution.
  */
 @Service
 public class AssistantService {
@@ -31,16 +34,16 @@ public class AssistantService {
     private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
 
     private final ChatClient chatClient;
-    private final DairyBackendClient dairyBackendClient;
+    private final ConversationService conversationService;
     private final ToolRegistry toolRegistry;
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
                             ModelConfig modelConfig,
-                            DairyBackendClient dairyBackendClient,
+                            ConversationService conversationService,
                             ToolRegistry toolRegistry) {
         this.chatClient = chatClient;
-        this.dairyBackendClient = dairyBackendClient;
+        this.conversationService = conversationService;
         this.toolRegistry = toolRegistry;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
@@ -52,12 +55,26 @@ public class AssistantService {
     }
 
     private AssistantResponse executeChat(AssistantRequest request) {
-        String tenantId = StringUtils.hasText(request.tenantId()) ? request.tenantId() : "default";
-        TenantContext.setContext(tenantId, TenantContext.DEFAULT_ROLE);
+        String dairyId = StringUtils.hasText(request.tenantId()) ? request.tenantId().trim() : "default";
+        String userId = StringUtils.hasText(request.userId()) ? request.userId().trim() : TenantContext.DEFAULT_USER_ID;
+
+        AiConversationEntity conversation = conversationService.resolveOrCreate(
+                request.conversationId(),
+                dairyId,
+                userId,
+                request.message()
+        );
+
+        TenantContext.setContext(dairyId, userId, TenantContext.DEFAULT_ROLE, conversation.getId());
         try {
+            String summary = StringUtils.hasText(conversation.getSummary())
+                    ? conversation.getSummary()
+                    : "No prior summarized context.";
+
             String renderedSystemPrompt = systemPromptTemplate.render(Map.of(
-                    "tenantId", tenantId,
-                    "backendContext", "Use available tools to fetch live dairy data when needed."
+                    "tenantId", dairyId,
+                    "userId", userId,
+                    "conversationSummary", summary
             ));
 
             Object[] authorizedTools = toolRegistry.getToolsForRole(TenantContext.getRole());
@@ -65,11 +82,12 @@ public class AssistantService {
             String answer = chatClient.prompt()
                     .system(renderedSystemPrompt)
                     .user(request.message())
+                    .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
                     .tools(authorizedTools)
                     .call()
                     .content();
 
-            return AssistantResponse.completed(answer);
+            return AssistantResponse.completed(answer, conversation.getId());
         } finally {
             TenantContext.clear();
         }
@@ -77,6 +95,9 @@ public class AssistantService {
 
     @SuppressWarnings("unused")
     private CompletableFuture<AssistantResponse> fallbackResponse(AssistantRequest request, Throwable throwable) {
+        if (throwable instanceof ResourceNotFoundException rnf) {
+            return CompletableFuture.failedFuture(rnf);
+        }
         if (isTimeout(throwable)) {
             log.warn("LLM assistant call timed out: {}", throwable.getMessage());
             return CompletableFuture.failedFuture(

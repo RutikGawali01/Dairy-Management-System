@@ -15,9 +15,16 @@ public record AssistantRequest(
         String tenantId,
 
         @Size(max = 64, message = "conversationId must not exceed 64 characters")
-        String conversationId
+        String conversationId,
+
+        @Size(max = 64, message = "userId must not exceed 64 characters")
+        String userId
 ) {
     public AssistantRequest(String message) {
-        this(message, null, null);
+        this(message, null, null, null);
+    }
+
+    public AssistantRequest(String message, String tenantId, String conversationId) {
+        this(message, tenantId, conversationId, null);
     }
 }

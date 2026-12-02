@@ -64,6 +64,10 @@ smartdairy:
   backend:
     base-url: ${DAIRY_BACKEND_BASE_URL:http://localhost:5000}
     internal-token-secret: ${AI_INTERNAL_TOKEN_SECRET:}
+  memory:
+    max-messages: ${AI_MEMORY_MAX_MESSAGES:10}
+    max-tokens: ${AI_MEMORY_MAX_TOKENS:2000}
+    conversation-ttl-hours: ${AI_MEMORY_TTL_HOURS:24}
   security:
     api-key: ${APP_SECURITY_API_KEY:}
 

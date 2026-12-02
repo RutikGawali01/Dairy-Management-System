@@ -3,6 +3,7 @@ package com.smartdairy.ai;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartdairy.ai.client.DairyBackendClient;
 import com.smartdairy.ai.client.TenantContext;
+import com.smartdairy.ai.repository.AiToolExecutionRepository;
 import com.smartdairy.ai.tools.ToolExecutionHelper;
 import com.smartdairy.ai.tools.analytics.AnalyticsTools;
 import com.smartdairy.ai.tools.collection.CollectionTools;
@@ -36,7 +37,8 @@ class DairyToolsTest {
     @BeforeEach
     void setUp() {
         backendClient = mock(DairyBackendClient.class);
-        ToolExecutionHelper helper = new ToolExecutionHelper(new ObjectMapper());
+        AiToolExecutionRepository toolRepo = mock(AiToolExecutionRepository.class);
+        ToolExecutionHelper helper = new ToolExecutionHelper(new ObjectMapper(), toolRepo);
         collectionTools = new CollectionTools(backendClient, helper);
         farmerTools = new FarmerTools(backendClient, helper);
         feedTools = new FeedTools(backendClient, helper);

@@ -34,6 +34,11 @@ public class GlobalExceptionHandler {
         return buildProblem(HttpStatus.BAD_REQUEST, "Malformed Request", "Request body is missing or invalid JSON");
     }
 
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
+        return buildProblem(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
+    }
+
     @ExceptionHandler(AiTimeoutException.class)
     public ProblemDetail handleAiTimeout(AiTimeoutException ex) {
         log.warn("AI timeout: {}", ex.getMessage());

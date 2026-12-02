@@ -1,32 +1,112 @@
 package com.smartdairy.ai.controller;
 
+import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
+import com.smartdairy.ai.dto.ConversationDetailDto;
+import com.smartdairy.ai.dto.ConversationSummaryDto;
+import com.smartdairy.ai.dto.UpdateConversationRequest;
 import com.smartdairy.ai.service.AssistantService;
+import com.smartdairy.ai.service.ConversationService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * REST endpoints for interacting with the Smart Dairy AI Assistant.
+ * REST endpoints for Smart Dairy AI chat and conversation management.
  */
 @RestController
 @RequestMapping("/api/assistant")
 public class AssistantController {
 
     private final AssistantService assistantService;
+    private final ConversationService conversationService;
 
-    public AssistantController(AssistantService assistantService) {
+    public AssistantController(AssistantService assistantService,
+                               ConversationService conversationService) {
         this.assistantService = assistantService;
+        this.conversationService = conversationService;
     }
 
     @PostMapping("/chat")
-    public CompletableFuture<ResponseEntity<AssistantResponse>> chat(@Valid @RequestBody AssistantRequest request) {
-        return assistantService.chat(request).thenApply(ResponseEntity::ok);
+    public CompletableFuture<ResponseEntity<AssistantResponse>> chat(
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @Valid @RequestBody AssistantRequest request) {
+        AssistantRequest resolved = new AssistantRequest(
+                request.message(),
+                StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId(),
+                request.conversationId(),
+                StringUtils.hasText(headerUserId) ? headerUserId : request.userId()
+        );
+        return assistantService.chat(resolved).thenApply(ResponseEntity::ok);
+    }
+
+    @GetMapping("/conversations")
+    public ResponseEntity<List<ConversationSummaryDto>> listConversations(
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        return ResponseEntity.ok(conversationService.listConversations(dairyId, userId));
+    }
+
+    @GetMapping("/conversations/{id}")
+    public ResponseEntity<ConversationDetailDto> getConversation(
+            @PathVariable String id,
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        return ResponseEntity.ok(conversationService.getConversation(id, dairyId, userId));
+    }
+
+    @PatchMapping("/conversations/{id}")
+    public ResponseEntity<ConversationSummaryDto> renameConversation(
+            @PathVariable String id,
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId,
+            @Valid @RequestBody UpdateConversationRequest request) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        return ResponseEntity.ok(conversationService.renameConversation(id, dairyId, userId, request.title()));
+    }
+
+    @DeleteMapping("/conversations/{id}")
+    public ResponseEntity<Void> deleteConversation(
+            @PathVariable String id,
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        conversationService.deleteConversation(id, dairyId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static String resolveValue(String header, String param, String fallback) {
+        if (StringUtils.hasText(header)) return header.trim();
+        if (StringUtils.hasText(param)) return param.trim();
+        return fallback;
     }
 }

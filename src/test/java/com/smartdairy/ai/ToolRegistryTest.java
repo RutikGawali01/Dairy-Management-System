@@ -1,6 +1,7 @@
 package com.smartdairy.ai;
 
 import com.smartdairy.ai.client.DairyBackendClient;
+import com.smartdairy.ai.repository.AiToolExecutionRepository;
 import com.smartdairy.ai.tools.ToolExecutionHelper;
 import com.smartdairy.ai.tools.ToolRegistry;
 import com.smartdairy.ai.tools.analytics.AnalyticsTools;
@@ -22,7 +23,7 @@ class ToolRegistryTest {
     @BeforeEach
     void setUp() {
         DairyBackendClient client = mock(DairyBackendClient.class);
-        ToolExecutionHelper helper = new ToolExecutionHelper(new ObjectMapper());
+        ToolExecutionHelper helper = new ToolExecutionHelper(new ObjectMapper(), mock(AiToolExecutionRepository.class));
         registry = new ToolRegistry(
                 new CollectionTools(client, helper),
                 new FarmerTools(client, helper),
