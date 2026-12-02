@@ -17,6 +17,7 @@ import type { MilkEntry } from '../store/collection/useMilkCollectionStore';
 import { Decimal } from 'decimal.js';
 import { RateChartModule } from '../modules/rateChart/RateChartModule';
 import { BillingSettlementScreen } from '../modules/billing/screens/BillingSettlementScreen';
+import { AssistantScreen } from '../modules/assistant/screens/AssistantScreen';
 import { useLiveRateCalculator } from '../modules/rateChart/hooks/useLiveRateCalculator';
 import { CalculationSnapshotModal } from './CalculationSnapshotModal';
 import LanguageSelector from './LanguageSelector';
@@ -56,6 +57,7 @@ import {
   Clock,
   Lock,
   Package,
+  Sparkles,
 } from 'lucide-react';
 
 const formatAutoDecimal = (raw: string, prev: string): string => {
@@ -145,7 +147,7 @@ export default function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Internal routing in Dashboard
-  const [dbTab, setDbTab] = useState<'overview' | 'milk' | 'rates' | 'farmers' | 'feed' | 'billing' | 'advances' | 'settings'>('overview');
+  const [dbTab, setDbTab] = useState<'overview' | 'milk' | 'rates' | 'farmers' | 'feed' | 'billing' | 'advances' | 'assistant' | 'settings'>('overview');
 
   // Initial core bootstrap
   useEffect(() => {
@@ -674,6 +676,7 @@ export default function Dashboard() {
     { id: 'feed', label: t('dashboard', 'navFeeds'), icon: ShoppingBag },
     { id: 'advances', label: t('dashboard', 'navAdvances'), icon: HandCoins },
     { id: 'billing', label: t('dashboard', 'navBilling'), icon: Coins },
+    { id: 'assistant', label: 'AI Assistant', icon: Sparkles },
     { id: 'settings', label: t('dashboard', 'navSettings'), icon: Settings },
   ];
 
@@ -3215,6 +3218,11 @@ export default function Dashboard() {
             RATE CHARTS MANAGEMENT PANEL
         ══════════════════════════════════════════════════════════════ */}
         {dbTab === 'rates' && <RateChartModule />}
+
+        {/* ══════════════════════════════════════════════════════════════
+            AI ASSISTANT PANEL
+        ══════════════════════════════════════════════════════════════ */}
+        {dbTab === 'assistant' && <AssistantScreen />}
 
         </div>
 
