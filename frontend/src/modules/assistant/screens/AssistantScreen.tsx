@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { History, Trash2, MessageSquare, X } from 'lucide-react';
+import { CheckCircle2, History, MessageSquare, ShieldAlert, Trash2, X } from 'lucide-react';
 import { AssistantError } from '../components/AssistantError';
 import { AssistantHeader } from '../components/AssistantHeader';
 import { ChatInput } from '../components/ChatInput';
@@ -14,13 +14,23 @@ export function AssistantScreen() {
     isLoading,
     isLoadingHistory,
     isRecording,
+    uploadProgress,
+    voiceDraft,
+    pendingAction,
     error,
+    voiceLanguage,
+    setVoiceLanguage,
+    recorder,
+    submitRecordedVoice,
+    retryVoiceDraft,
+    clearVoiceDraft,
+    confirmPendingAction,
+    cancelPendingAction,
     sendMessage,
     loadConversation,
     createConversation,
     deleteConversation,
     clearError,
-    toggleVoiceInput,
   } = useAssistant();
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -121,14 +131,77 @@ export function AssistantScreen() {
           onSelectSuggestion={(q) => sendMessage(q)}
         />
 
+        {/* Confirmation / Clarification card for voice business commands */}
+        {pendingAction && (
+          <div className="mx-4 mb-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-amber-900">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                {pendingAction.category === 'CLARIFICATION'
+                  ? 'Clarification Needed Before Proceeding'
+                  : 'Confirm Voice Command'}
+              </span>
+            </div>
+            {pendingAction.originalTranscript && (
+              <p className="text-amber-900">
+                <span className="font-semibold">Original transcript:</span> &ldquo;
+                {pendingAction.originalTranscript}&rdquo;
+              </p>
+            )}
+            <p className="text-amber-800">{pendingAction.summary}</p>
+            {pendingAction.validatedValues &&
+              Object.keys(pendingAction.validatedValues).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(pendingAction.validatedValues).map(([k, v]) => (
+                    <span
+                      key={k}
+                      className="px-2 py-0.5 rounded bg-white border border-amber-200 text-[11px] font-medium text-[#091e42]"
+                    >
+                      {k}: {String(v)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={cancelPendingAction}
+                className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-amber-900 hover:bg-amber-100 font-medium cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={confirmPendingAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0052cc] text-white hover:bg-[#0747a6] disabled:opacity-50 font-semibold cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Confirm &amp; Continue
+              </button>
+            </div>
+          </div>
+        )}
+
         <ChatInput
           onSend={(msg) => sendMessage(msg)}
-          onToggleVoice={toggleVoiceInput}
+          onStartRecording={recorder.startRecording}
+          onStopRecording={recorder.stopRecording}
+          onCancelRecording={recorder.cancelRecording}
+          onSendVoice={submitRecordedVoice}
+          onDiscardVoice={recorder.clearRecordedAudio}
+          onRetryVoice={retryVoiceDraft}
+          onClearDraft={clearVoiceDraft}
+          voiceLanguage={voiceLanguage}
+          onChangeVoiceLanguage={setVoiceLanguage}
           isLoading={isLoading}
           isRecording={isRecording}
+          recordingDuration={recorder.durationSeconds}
+          recordedAudio={recorder.recordedAudio}
+          uploadProgress={uploadProgress}
+          voiceDraft={voiceDraft}
         />
       </div>
     </div>
   );
 }
-

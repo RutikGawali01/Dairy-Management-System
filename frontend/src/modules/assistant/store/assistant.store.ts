@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { assistantApi } from '../services/assistant.api';
-import type { AssistantMessage, AssistantState } from '../types/assistant.types';
+import type { AssistantMessage, AssistantState, VoiceLanguage } from '../types/assistant.types';
 
 export const useAssistantStore = create<AssistantState>((set, get) => ({
   conversationId: null,
@@ -9,6 +9,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   isLoading: false,
   isLoadingHistory: false,
   isRecording: false,
+  uploadProgress: 0,
+  voiceDraft: null,
   error: null,
   pendingAction: null,
 
@@ -51,7 +53,6 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
         isLoading: false,
       }));
 
-      // Refresh conversation list in background so new/updated title appears
       get().loadConversations().catch(() => undefined);
     } catch (err: any) {
       set({
@@ -60,6 +61,114 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       });
     }
   },
+
+  sendVoiceAudio: async (blob: Blob, filename: string, language: VoiceLanguage) => {
+    if (get().isLoading) return false;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      set({
+        voiceDraft: { blob, filename, language, awaitingRetry: true },
+        error: 'You are offline. Voice recording saved locally for manual retry when reconnected.',
+      });
+      return false;
+    }
+
+    set({
+      isLoading: true,
+      uploadProgress: 0,
+      error: null,
+      voiceDraft: { blob, filename, language, awaitingRetry: false },
+    });
+
+    try {
+      const voiceRes = await assistantApi.sendVoiceAudio(blob, filename, {
+        language,
+        conversationId: get().conversationId,
+        confirmed: false,
+        onUploadProgress: (pct) => set({ uploadProgress: pct }),
+      });
+
+      const userMsg: AssistantMessage = {
+        id: `local-voice-user-${Date.now()}`,
+        role: 'USER',
+        content: voiceRes.originalTranscript,
+        originalTranscript: voiceRes.originalTranscript,
+        detectedLanguage: voiceRes.detectedLanguage,
+        isVoice: true,
+        responseType: 'TEXT',
+        createdAt: new Date().toISOString(),
+      };
+
+      if (voiceRes.confirmationRequired || voiceRes.clarificationRequired) {
+        set((state) => ({
+          messages: [...state.messages, userMsg],
+          isLoading: false,
+          uploadProgress: 0,
+          voiceDraft: null,
+          pendingAction: {
+            actionId: `voice-${Date.now()}`,
+            category: voiceRes.clarificationRequired ? 'CLARIFICATION' : 'CONFIRMATION',
+            tool: 'voice-command',
+            summary: voiceRes.normalizedInterpretation,
+            originalTranscript: voiceRes.originalTranscript,
+            normalizedInterpretation: voiceRes.normalizedInterpretation,
+            detectedLanguage: voiceRes.detectedLanguage,
+            validatedValues: voiceRes.validatedValues,
+          },
+        }));
+        return true;
+      }
+
+      const aiResp = voiceRes.assistantResponse;
+      const assistantMsg: AssistantMessage = {
+        id: `local-voice-assistant-${Date.now()}`,
+        role: 'ASSISTANT',
+        content: aiResp?.response || voiceRes.normalizedInterpretation,
+        responseType: aiResp?.type || 'TEXT',
+        data: aiResp?.data ?? null,
+        createdAt: new Date().toISOString(),
+      };
+
+      set((state) => ({
+        conversationId: aiResp?.conversationId || state.conversationId,
+        messages: [...state.messages, userMsg, assistantMsg],
+        isLoading: false,
+        uploadProgress: 0,
+        voiceDraft: null,
+      }));
+
+      get().loadConversations().catch(() => undefined);
+      return true;
+    } catch (err: any) {
+      set((state) => ({
+        isLoading: false,
+        uploadProgress: 0,
+        voiceDraft: state.voiceDraft
+          ? { ...state.voiceDraft, awaitingRetry: true }
+          : { blob, filename, language, awaitingRetry: true },
+        error: err?.message || 'Voice upload failed. You can retry manually.',
+      }));
+      return false;
+    }
+  },
+
+  retryVoiceDraft: async () => {
+    const draft = get().voiceDraft;
+    if (!draft) return false;
+    return get().sendVoiceAudio(draft.blob, draft.filename, draft.language);
+  },
+
+  clearVoiceDraft: () => set({ voiceDraft: null, uploadProgress: 0 }),
+
+  confirmPendingAction: async () => {
+    const pending = get().pendingAction;
+    if (!pending || get().isLoading) return;
+    const textToSend = pending.originalTranscript || pending.summary;
+    set({ pendingAction: null });
+    await get().sendMessage(textToSend);
+  },
+
+  cancelPendingAction: () => set({ pendingAction: null }),
 
   loadConversations: async () => {
     set({ isLoadingHistory: true });
@@ -105,6 +214,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       messages: [],
       error: null,
       pendingAction: null,
+      voiceDraft: null,
+      uploadProgress: 0,
     });
   },
 
@@ -132,6 +243,6 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   setRecording: (isRecording: boolean) => set({ isRecording }),
+  setError: (error: string | null) => set({ error }),
   clearError: () => set({ error: null }),
 }));
-

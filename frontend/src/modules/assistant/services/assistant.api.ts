@@ -5,6 +5,8 @@ import type {
   ChatApiResponse,
   ConversationDetail,
   ConversationSummary,
+  VoiceApiResponse,
+  VoiceLanguage,
 } from '../types/assistant.types';
 
 const AI_BASE_URL =
@@ -13,12 +15,21 @@ const AI_BASE_URL =
 const AI_API_KEY =
   import.meta.env.VITE_AI_API_KEY || '';
 
+const NODE_API_BASE_URL =
+  (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
+
 const assistantAxios: AxiosInstance = axios.create({
   baseURL: AI_BASE_URL,
   timeout: 35000,
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+const nodeGatewayAxios: AxiosInstance = axios.create({
+  baseURL: NODE_API_BASE_URL,
+  timeout: 40000,
+  withCredentials: true,
 });
 
 assistantAxios.interceptors.request.use((config) => {
@@ -33,13 +44,21 @@ assistantAxios.interceptors.request.use((config) => {
   return config;
 });
 
+nodeGatewayAxios.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers['Authorization'] = `Bearer ${token}`;
+  }
+  return config;
+});
+
 function extractErrorMessage(err: any): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as any;
     if (data?.detail) return String(data.detail);
     if (data?.message) return String(data.message);
     if (err.code === 'ECONNABORTED') return 'Assistant request timed out. Please try again.';
-    if (!err.response) return 'Unable to reach the AI assistant service.';
+    if (!err.response) return 'Network unavailable. Your voice draft has been preserved for manual retry.';
   }
   return err?.message || 'Unexpected error communicating with the AI assistant.';
 }
@@ -55,6 +74,45 @@ export const assistantApi = {
       };
       const { data } = await assistantAxios.post<ChatApiResponse>('/chat', body);
       return data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async sendVoiceAudio(
+    blob: Blob,
+    filename: string,
+    options: {
+      language?: VoiceLanguage;
+      conversationId?: string | null;
+      confirmed?: boolean;
+      onUploadProgress?: (percent: number) => void;
+    }
+  ): Promise<VoiceApiResponse> {
+    try {
+      const formData = new FormData();
+      formData.append('audio', blob, filename);
+      if (options.language && options.language !== 'auto') {
+        formData.append('language', options.language);
+      }
+      if (options.conversationId) {
+        formData.append('conversationId', options.conversationId);
+      }
+      formData.append('confirmed', String(Boolean(options.confirmed)));
+
+      const { data } = await nodeGatewayAxios.post<{
+        success: boolean;
+        data: VoiceApiResponse;
+      }>('/api/assistant/voice', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (options.onUploadProgress && evt.total) {
+            options.onUploadProgress(Math.min(100, Math.round((evt.loaded * 100) / evt.total)));
+          }
+        },
+      });
+
+      return data.data;
     } catch (err) {
       throw new Error(extractErrorMessage(err));
     }

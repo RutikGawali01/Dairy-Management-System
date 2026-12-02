@@ -1,57 +1,42 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { useLanguageStore } from '../../../store';
 import { useAssistantStore } from '../store/assistant.store';
+import type { VoiceLanguage } from '../types/assistant.types';
+import { useVoiceRecorder } from './useVoiceRecorder';
 
 export function useAssistant() {
   const store = useAssistantStore();
-  const recognitionRef = useRef<any>(null);
+  const appLanguage = useLanguageStore((s) => s.language);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>(
+    appLanguage === 'hi' || appLanguage === 'mr' || appLanguage === 'en' ? appLanguage : 'auto'
+  );
+
+  const recorder = useVoiceRecorder((msg) => store.setError(msg));
 
   useEffect(() => {
     store.loadConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toggleVoiceInput = (onTranscript: (text: string) => void) => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  useEffect(() => {
+    store.setRecording(recorder.isRecording);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorder.isRecording]);
 
-    if (!SpeechRecognition) {
-      useAssistantStore.setState({
-        error: 'Voice input is not supported in this browser. Please type your message.',
-      });
-      return;
+  const submitRecordedVoice = async () => {
+    if (!recorder.recordedAudio || store.isLoading) return;
+    const { blob, filename } = recorder.recordedAudio;
+    const ok = await store.sendVoiceAudio(blob, filename, voiceLanguage);
+    if (ok) {
+      recorder.clearRecordedAudio();
     }
-
-    if (store.isRecording && recognitionRef.current) {
-      recognitionRef.current.stop();
-      store.setRecording(false);
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onstart = () => store.setRecording(true);
-    recognition.onend = () => store.setRecording(false);
-    recognition.onerror = () => {
-      store.setRecording(false);
-      useAssistantStore.setState({ error: 'Could not capture voice input. Please try again.' });
-    };
-    recognition.onresult = (event: any) => {
-      const transcript = event?.results?.[0]?.[0]?.transcript;
-      if (transcript) {
-        onTranscript(transcript);
-      }
-    };
-
-    recognitionRef.current = recognition;
-    recognition.start();
   };
 
   return {
     ...store,
-    toggleVoiceInput,
+    voiceLanguage,
+    setVoiceLanguage,
+    recorder,
+    submitRecordedVoice,
   };
 }
-

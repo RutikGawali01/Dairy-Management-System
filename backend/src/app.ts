@@ -7,6 +7,7 @@ import hpp from "hpp";
 import morgan from "morgan";
 import routes from "./routes/index.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
+import assistantGatewayRoutes from "./modules/ai/assistant-voice.routes.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import errorMiddleware from "./middleware/error.middleware.js";
 
@@ -65,6 +66,7 @@ app.get("/", (req, res) => {
 
 app.use("/api/v1", routes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/assistant", assistantGatewayRoutes);
 app.use(errorMiddleware);
 
 export default app;
