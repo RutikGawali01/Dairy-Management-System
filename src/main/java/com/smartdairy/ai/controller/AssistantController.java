@@ -10,11 +10,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * REST endpoints for interacting with the Smart Dairy AI Assistant.
  */
 @RestController
-@RequestMapping("/api/v1/assistant")
+@RequestMapping("/api/assistant")
 public class AssistantController {
 
     private final AssistantService assistantService;
@@ -24,8 +26,7 @@ public class AssistantController {
     }
 
     @PostMapping("/chat")
-    public ResponseEntity<AssistantResponse> chat(@Valid @RequestBody AssistantRequest request) {
-        return ResponseEntity.ok(assistantService.chat(request));
+    public CompletableFuture<ResponseEntity<AssistantResponse>> chat(@Valid @RequestBody AssistantRequest request) {
+        return assistantService.chat(request).thenApply(ResponseEntity::ok);
     }
 }
-

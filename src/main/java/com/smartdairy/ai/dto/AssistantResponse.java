@@ -1,15 +1,13 @@
 package com.smartdairy.ai.dto;
 
-import java.time.Instant;
-
 /**
- * Response payload returned by the Smart Dairy AI Assistant.
+ * Response payload returned by {@code POST /api/assistant/chat}.
  */
 public record AssistantResponse(
-        String answer,
-        String model,
-        String conversationId,
-        Instant timestamp
+        String response,
+        String status
 ) {
+    public static AssistantResponse completed(String response) {
+        return new AssistantResponse(response, "COMPLETED");
+    }
 }
-

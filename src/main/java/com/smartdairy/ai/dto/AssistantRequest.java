@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Request payload for the Smart Dairy AI Assistant.
+ * Request payload for {@code POST /api/assistant/chat}.
  */
 public record AssistantRequest(
         @NotBlank(message = "message must not be blank")
@@ -17,5 +17,7 @@ public record AssistantRequest(
         @Size(max = 64, message = "conversationId must not exceed 64 characters")
         String conversationId
 ) {
+    public AssistantRequest(String message) {
+        this(message, null, null);
+    }
 }
-

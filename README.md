@@ -15,13 +15,13 @@ AI assistant microservice for Smart Dairy built with **Spring Boot 3.4.5** and *
 Copy `.env.example` to `.env` (never commit `.env` or API keys):
 
 ```bash
-AI_API_KEY=your-api-key
-AI_BASE_URL=https://api.openai.com
-AI_MODEL=gpt-4o-mini
+AI_API_KEY=sk-or-v1-your-openrouter-api-key
+AI_BASE_URL=https://openrouter.ai/api
+AI_MODEL=openrouter/free
 DB_URL=jdbc:postgresql://localhost:5432/smart_dairy_ai
 DB_USERNAME=postgres
 DB_PASSWORD=postgres
-DAIRY_BACKEND_BASE_URL=http://localhost:8081
+DAIRY_BACKEND_BASE_URL=http://localhost:5000
 APP_SECURITY_API_KEY=your-service-api-key
 ```
 
@@ -29,3 +29,4 @@ APP_SECURITY_API_KEY=your-service-api-key
 ```bash
 mvn test
 ```
+

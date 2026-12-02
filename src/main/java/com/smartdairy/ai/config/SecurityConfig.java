@@ -1,5 +1,7 @@
 package com.smartdairy.ai.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +10,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -21,8 +25,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -37,12 +43,19 @@ public class SecurityConfig {
     @Value("${smartdairy.security.api-key:}")
     private String configuredApiKey;
 
+    private final ObjectMapper objectMapper;
+
+    public SecurityConfig(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -64,13 +77,13 @@ public class SecurityConfig {
                 }
 
                 if (!StringUtils.hasText(configuredApiKey)) {
-                    response.sendError(HttpStatus.UNAUTHORIZED.value(), "API key is not configured");
+                    writeUnauthorized(response, request, "API key is not configured");
                     return;
                 }
 
                 String providedKey = request.getHeader(API_KEY_HEADER);
                 if (!StringUtils.hasText(providedKey) || !constantTimeEquals(configuredApiKey, providedKey)) {
-                    response.sendError(HttpStatus.UNAUTHORIZED.value(), "Invalid or missing API key");
+                    writeUnauthorized(response, request, "Invalid or missing API key");
                     return;
                 }
 
@@ -85,6 +98,19 @@ public class SecurityConfig {
         };
     }
 
+    private void writeUnauthorized(HttpServletResponse response,
+                                   HttpServletRequest request,
+                                   String detail) throws IOException {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, detail);
+        problem.setTitle("Unauthorized");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("timestamp", Instant.now().toString());
+
+        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        objectMapper.writeValue(response.getWriter(), problem);
+    }
+
     private static boolean constantTimeEquals(String expected, String actual) {
         return MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8),
@@ -92,4 +118,3 @@ public class SecurityConfig {
         );
     }
 }
-
