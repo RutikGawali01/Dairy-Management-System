@@ -58,7 +58,7 @@ resilience4j:
       llmAssistant:
         timeout-duration: 30s
       dairyBackend:
-        timeout-duration: 5s
+        timeout-duration: 12s
 
 smartdairy:
   backend:
