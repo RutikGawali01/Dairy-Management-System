@@ -1,7 +1,10 @@
-import { Bot, Mic, User } from 'lucide-react';
+import { useState } from 'react';
+import { Bot, ChevronDown, ChevronUp, Mic, User } from 'lucide-react';
+import { useAssistantStore } from '../store/assistant.store';
 import type { AssistantMessage } from '../types/assistant.types';
 import { formatMessageTime } from '../utils/messageFormatter';
 import { ToolResultCard } from './ToolResultCard';
+import { VoiceResponsePlayer } from './VoiceResponsePlayer';
 
 interface ChatMessageProps {
   message: AssistantMessage;
@@ -9,6 +12,13 @@ interface ChatMessageProps {
 
 export function ChatMessage({ message }: ChatMessageProps) {
   const isUser = message.role === 'USER';
+  const voiceOutputMode = useAssistantStore((s) => s.voiceOutputMode);
+  const [showTranscriptInVoiceOnly, setShowTranscriptInVoiceOnly] = useState(false);
+
+  const showVoicePlayer =
+    !isUser && (voiceOutputMode !== 'TEXT_ONLY' || Boolean(message.speech));
+  const isVoiceOnlyCollapsed =
+    !isUser && voiceOutputMode === 'VOICE_ONLY' && !showTranscriptInVoiceOnly;
 
   return (
     <div className={`flex items-start gap-2.5 ${isUser ? 'flex-row-reverse' : ''}`}>
@@ -36,10 +46,44 @@ export function ChatMessage({ message }: ChatMessageProps) {
           </div>
         )}
 
-        <div className="whitespace-pre-wrap break-words">{message.content}</div>
+        {isVoiceOnlyCollapsed ? (
+          <div className="text-[11px] text-gray-500 italic">
+            Voice response ready.
+          </div>
+        ) : (
+          <div className="whitespace-pre-wrap break-words">{message.content}</div>
+        )}
+
         {!isUser && (
           <ToolResultCard type={message.responseType} data={message.data} />
         )}
+
+        {showVoicePlayer && (
+          <VoiceResponsePlayer
+            messageId={message.id}
+            text={message.content}
+            initialSpeech={message.speech}
+          />
+        )}
+
+        {!isUser && voiceOutputMode === 'VOICE_ONLY' && (
+          <button
+            type="button"
+            onClick={() => setShowTranscriptInVoiceOnly((v) => !v)}
+            className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-[#0052cc] hover:underline cursor-pointer"
+          >
+            {showTranscriptInVoiceOnly ? (
+              <>
+                <ChevronUp className="w-3 h-3" /> Hide transcript
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-3 h-3" /> Show transcript
+              </>
+            )}
+          </button>
+        )}
+
         <div
           className={`text-[10px] mt-1.5 ${
             isUser ? 'text-blue-100 text-right' : 'text-gray-400'

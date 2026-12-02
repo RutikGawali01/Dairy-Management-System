@@ -1,6 +1,23 @@
 import { create } from 'zustand';
+import { useLanguageStore } from '../../../store';
 import { assistantApi } from '../services/assistant.api';
-import type { AssistantMessage, AssistantState, VoiceLanguage } from '../types/assistant.types';
+import type {
+  AssistantMessage,
+  AssistantState,
+  VoiceLanguage,
+  VoiceOutputMode,
+} from '../types/assistant.types';
+
+const VOICE_MODE_STORAGE_KEY = 'lactoflow_voice_output_mode';
+
+function getInitialVoiceOutputMode(): VoiceOutputMode {
+  if (typeof localStorage === 'undefined') return 'TEXT_ONLY';
+  const saved = localStorage.getItem(VOICE_MODE_STORAGE_KEY);
+  if (saved === 'TEXT_ONLY' || saved === 'VOICE_ONLY' || saved === 'TEXT_AND_VOICE') {
+    return saved;
+  }
+  return 'TEXT_ONLY';
+}
 
 export const useAssistantStore = create<AssistantState>((set, get) => ({
   conversationId: null,
@@ -11,6 +28,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   isRecording: false,
   uploadProgress: 0,
   voiceDraft: null,
+  voiceOutputMode: getInitialVoiceOutputMode(),
+  activeAudioMessageId: null,
   error: null,
   pendingAction: null,
 
@@ -33,9 +52,12 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     }));
 
     try {
+      const lang = useLanguageStore.getState().language;
       const res = await assistantApi.sendMessage({
         message: trimmed,
         conversationId: get().conversationId,
+        voiceOutputMode: get().voiceOutputMode,
+        language: lang,
       });
 
       const assistantMsg: AssistantMessage = {
@@ -44,6 +66,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
         content: res.response,
         responseType: res.type || 'TEXT',
         data: res.data ?? null,
+        speech: res.speech ?? null,
         createdAt: new Date().toISOString(),
       };
 
@@ -120,12 +143,24 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       }
 
       const aiResp = voiceRes.assistantResponse;
+      let speech = aiResp?.speech ?? null;
+      const mode = get().voiceOutputMode;
+      if (!speech && mode !== 'TEXT_ONLY' && aiResp?.response) {
+        try {
+          const lang = useLanguageStore.getState().language;
+          speech = await assistantApi.generateSpeech(aiResp.response, lang);
+        } catch (ttsErr: any) {
+          speech = { success: false, error: ttsErr?.message || 'Speech generation failed' };
+        }
+      }
+
       const assistantMsg: AssistantMessage = {
         id: `local-voice-assistant-${Date.now()}`,
         role: 'ASSISTANT',
         content: aiResp?.response || voiceRes.normalizedInterpretation,
         responseType: aiResp?.type || 'TEXT',
         data: aiResp?.data ?? null,
+        speech,
         createdAt: new Date().toISOString(),
       };
 
@@ -184,7 +219,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   loadConversation: async (id: string) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true, error: null, activeAudioMessageId: null });
     try {
       const detail = await assistantApi.getConversation(id);
       const mapped: AssistantMessage[] = detail.messages.map((m) => ({
@@ -216,6 +251,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       pendingAction: null,
       voiceDraft: null,
       uploadProgress: 0,
+      activeAudioMessageId: null,
     });
   },
 
@@ -235,7 +271,9 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       await assistantApi.deleteConversation(id);
       set((state) => ({
         conversations: state.conversations.filter((c) => c.id !== id),
-        ...(state.conversationId === id ? { conversationId: null, messages: [] } : {}),
+        ...(state.conversationId === id
+          ? { conversationId: null, messages: [], activeAudioMessageId: null }
+          : {}),
       }));
     } catch (err: any) {
       set({ error: err?.message || 'Failed to delete conversation' });
@@ -243,6 +281,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   },
 
   setRecording: (isRecording: boolean) => set({ isRecording }),
+  setVoiceOutputMode: (mode: VoiceOutputMode) => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(VOICE_MODE_STORAGE_KEY, mode);
+    }
+    set({ voiceOutputMode: mode });
+  },
+  setActiveAudioMessageId: (id: string | null) => set({ activeAudioMessageId: id }),
   setError: (error: string | null) => set({ error }),
   clearError: () => set({ error: null }),
 }));

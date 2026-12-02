@@ -16,10 +16,12 @@ export function AssistantScreen() {
     isRecording,
     uploadProgress,
     voiceDraft,
+    voiceOutputMode,
     pendingAction,
     error,
     voiceLanguage,
     setVoiceLanguage,
+    setVoiceOutputMode,
     recorder,
     submitRecordedVoice,
     retryVoiceDraft,
@@ -120,6 +122,8 @@ export function AssistantScreen() {
         <AssistantHeader
           onNewConversation={createConversation}
           onToggleHistory={() => setHistoryOpen(true)}
+          voiceOutputMode={voiceOutputMode}
+          onChangeVoiceOutputMode={setVoiceOutputMode}
           isLoading={isLoading}
         />
 

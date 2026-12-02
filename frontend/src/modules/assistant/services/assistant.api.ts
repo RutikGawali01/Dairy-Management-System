@@ -5,6 +5,7 @@ import type {
   ChatApiResponse,
   ConversationDetail,
   ConversationSummary,
+  SpeechInfo,
   VoiceApiResponse,
   VoiceLanguage,
 } from '../types/assistant.types';
@@ -162,6 +163,33 @@ export const assistantApi = {
       await assistantAxios.delete(`/conversations/${id}`, {
         params: user?.id ? { tenantId: user.id, userId: user.id } : undefined,
       });
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async generateSpeech(
+    text: string,
+    language = 'en',
+    voice = 'default'
+  ): Promise<SpeechInfo> {
+    try {
+      const { data } = await nodeGatewayAxios.post<{
+        success: boolean;
+        data: SpeechInfo;
+      }>('/api/assistant/speech', { text, language, voice });
+      return data.data;
+    } catch (err) {
+      throw new Error(extractErrorMessage(err));
+    }
+  },
+
+  async fetchSpeechAudioBlob(audioUrl: string): Promise<Blob> {
+    try {
+      const { data } = await nodeGatewayAxios.get<Blob>(audioUrl, {
+        responseType: 'blob',
+      });
+      return data;
     } catch (err) {
       throw new Error(extractErrorMessage(err));
     }

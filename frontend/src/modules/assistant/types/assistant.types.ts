@@ -9,6 +9,18 @@ export type AssistantResponseType =
 
 export type VoiceLanguage = 'auto' | 'en' | 'hi' | 'mr';
 
+export type VoiceOutputMode = 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE';
+
+export interface SpeechInfo {
+  success: boolean;
+  audioUrl?: string | null;
+  audioFormat?: string | null;
+  language?: string | null;
+  voice?: string | null;
+  spokenText?: string | null;
+  error?: string | null;
+}
+
 export interface PendingAction {
   actionId: string;
   category: string;
@@ -30,6 +42,7 @@ export interface AssistantMessage {
   isVoice?: boolean;
   responseType?: AssistantResponseType;
   data?: Record<string, any> | null;
+  speech?: SpeechInfo | null;
   createdAt: string;
 }
 
@@ -58,6 +71,9 @@ export interface ChatApiRequest {
   tenantId?: string;
   conversationId?: string | null;
   userId?: string;
+  voiceOutputMode?: VoiceOutputMode;
+  language?: VoiceLanguage;
+  voice?: string;
 }
 
 export interface ChatApiResponse {
@@ -66,6 +82,7 @@ export interface ChatApiResponse {
   conversationId: string | null;
   type?: AssistantResponseType;
   data?: Record<string, any> | null;
+  speech?: SpeechInfo | null;
 }
 
 export interface VoiceApiResponse {
@@ -97,6 +114,8 @@ export interface AssistantState {
   isRecording: boolean;
   uploadProgress: number;
   voiceDraft: VoiceDraft | null;
+  voiceOutputMode: VoiceOutputMode;
+  activeAudioMessageId: string | null;
   error: string | null;
   pendingAction: PendingAction | null;
 
@@ -112,6 +131,8 @@ export interface AssistantState {
   renameConversation: (id: string, title: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   setRecording: (isRecording: boolean) => void;
+  setVoiceOutputMode: (mode: VoiceOutputMode) => void;
+  setActiveAudioMessageId: (id: string | null) => void;
   setError: (error: string | null) => void;
   clearError: () => void;
 }

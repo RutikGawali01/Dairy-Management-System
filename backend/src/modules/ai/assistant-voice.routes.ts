@@ -13,5 +13,18 @@ router.post(
   assistantVoiceController.handleVoice
 );
 
+router.post(
+  "/speech",
+  authMiddleware,
+  voiceUploadLimiter,
+  assistantVoiceController.handleSpeech
+);
+
+router.get(
+  "/speech/audio/:audioId",
+  authMiddleware,
+  assistantVoiceController.streamSpeechAudio
+);
+
 export default router;
 
