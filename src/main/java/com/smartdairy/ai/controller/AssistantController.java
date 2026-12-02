@@ -8,7 +8,10 @@ import com.smartdairy.ai.dto.ConversationSummaryDto;
 import com.smartdairy.ai.dto.UpdateConversationRequest;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.service.ConversationService;
+import com.smartdairy.ai.voice.VoiceAssistantService;
+import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -34,11 +39,31 @@ public class AssistantController {
 
     private final AssistantService assistantService;
     private final ConversationService conversationService;
+    private final VoiceAssistantService voiceAssistantService;
 
     public AssistantController(AssistantService assistantService,
-                               ConversationService conversationService) {
+                               ConversationService conversationService,
+                               VoiceAssistantService voiceAssistantService) {
         this.assistantService = assistantService;
         this.conversationService = conversationService;
+        this.voiceAssistantService = voiceAssistantService;
+    }
+
+    @PostMapping(value = "/voice", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public CompletableFuture<ResponseEntity<VoiceAssistantResponse>> voice(
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestPart("audio") MultipartFile audio,
+            @RequestParam(value = "language", required = false) String language,
+            @RequestParam(value = "conversationId", required = false) String conversationId,
+            @RequestParam(value = "tenantId", required = false) String paramDairyId,
+            @RequestParam(value = "userId", required = false) String paramUserId,
+            @RequestParam(value = "confirmed", defaultValue = "false") boolean confirmed) {
+        String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
+        String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
+        return voiceAssistantService
+                .processVoice(audio, language, dairyId, userId, conversationId, confirmed)
+                .thenApply(ResponseEntity::ok);
     }
 
     @PostMapping("/chat")

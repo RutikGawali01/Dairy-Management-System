@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: smart-dairy-ai-service
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
   config:
     import: optional:file:.env[.properties]
 
@@ -53,6 +57,11 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 20s
         permitted-number-of-calls-in-half-open-state: 3
+      sttProvider:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 3
   timelimiter:
     instances:
       llmAssistant:
@@ -70,4 +79,10 @@ smartdairy:
     conversation-ttl-hours: ${AI_MEMORY_TTL_HOURS:24}
   security:
     api-key: ${APP_SECURITY_API_KEY:}
+  stt:
+    base-url: ${STT_BASE_URL:https://api.groq.com/openai/v1}
+    api-key: ${STT_API_KEY:}
+    model: ${STT_MODEL:whisper-large-v3-turbo}
+    max-file-bytes: ${STT_MAX_FILE_BYTES:10485760}
+    min-confidence: ${STT_MIN_CONFIDENCE:0.45}
 

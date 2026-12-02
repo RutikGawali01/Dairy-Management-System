@@ -9,6 +9,7 @@ import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.service.ConversationService;
+import com.smartdairy.ai.voice.VoiceAssistantService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -46,6 +47,9 @@ class AssistantControllerTest {
 
     @MockitoBean
     private ConversationService conversationService;
+
+    @MockitoBean
+    private VoiceAssistantService voiceAssistantService;
 
     @Test
     void chatReturnsUnauthorizedWithProblemDetailWhenApiKeyMissing() throws Exception {

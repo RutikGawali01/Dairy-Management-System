@@ -1,5 +1,6 @@
 package com.smartdairy.ai.exception;
 
+import com.smartdairy.ai.voice.InvalidVoiceInputException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleUnreadableBody(HttpMessageNotReadableException ex) {
         return buildProblem(HttpStatus.BAD_REQUEST, "Malformed Request", "Request body is missing or invalid JSON");
+    }
+
+    @ExceptionHandler(InvalidVoiceInputException.class)
+    public ProblemDetail handleInvalidVoiceInput(InvalidVoiceInputException ex) {
+        return buildProblem(HttpStatus.BAD_REQUEST, "Invalid Voice Input", ex.getMessage());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
