@@ -5,8 +5,10 @@ import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.voice.dto.TranscriptionResult;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
+import com.smartdairy.ai.voice.dto.VoiceOutputMode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.concurrent.CompletableFuture;
@@ -90,11 +92,19 @@ public class VoiceAssistantService {
             ));
         }
 
+        String resolvedSpeechLanguage = SpeechService.resolveSpokenLanguage(
+                transcription.language(),
+                StringUtils.hasText(languageHint) ? languageHint : processed.originalTranscript()
+        );
+
         AssistantRequest chatRequest = new AssistantRequest(
                 processed.originalTranscript(),
                 dairyId,
                 conversationId,
-                userId
+                userId,
+                VoiceOutputMode.TEXT_AND_VOICE,
+                resolvedSpeechLanguage,
+                null
         );
 
         return assistantService.chat(chatRequest)

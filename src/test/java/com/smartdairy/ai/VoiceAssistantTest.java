@@ -12,6 +12,7 @@ import com.smartdairy.ai.voice.TranscriptProcessor;
 import com.smartdairy.ai.voice.VoiceAssistantService;
 import com.smartdairy.ai.voice.dto.TranscriptionResult;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
+import com.smartdairy.ai.voice.dto.VoiceOutputMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -141,7 +142,15 @@ class VoiceAssistantTest {
         assertThat(resp.detectedLanguage()).isEqualTo("hi");
         assertThat(resp.confirmationRequired()).isFalse();
         assertThat(resp.assistantResponse().conversationId()).isEqualTo("conv-77");
-        verify(assistantService).chat(new AssistantRequest("आज का दूध कलेक्शन दिखाओ।", "dairy-1", "conv-77", "user-1"));
+        verify(assistantService).chat(new AssistantRequest(
+                "आज का दूध कलेक्शन दिखाओ।",
+                "dairy-1",
+                "conv-77",
+                "user-1",
+                VoiceOutputMode.TEXT_AND_VOICE,
+                "hi",
+                null
+        ));
     }
 
     @Test

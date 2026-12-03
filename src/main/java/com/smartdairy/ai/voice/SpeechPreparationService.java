@@ -92,11 +92,12 @@ public class SpeechPreparationService {
                 Rewrite the provided assistant response into 2 to 4 natural, conversational sentences in %s.
                 Rules:
                 - Sound like a helpful human speaking directly to the owner.
-                - Preserve all important totals, counts, dates, farmer names/IDs, litres, and rupee amounts accurately. Do NOT invent any numbers.
+                - Read only what is important to answer the owner's request (key totals, counts, dates, farmer names/IDs, litres, and rupee amounts). Do NOT invent any numbers.
+                - Always respond strictly in %s — NEVER translate Marathi or Hindi into English.
                 - Never read markdown table headers, pipe symbols, bullet numbers, or emojis.
                 - Write units naturally for speech (e.g. litres/rupees in English, लीटर/रुपये in Hindi or Marathi).
                 - Output ONLY the plain spoken text.
-                """.formatted(languageInstruction);
+                """.formatted(languageInstruction, languageInstruction);
 
         return chatClient.prompt()
                 .system(systemPrompt)

@@ -64,7 +64,7 @@ public class SpeechService {
             throw new InvalidVoiceInputException("Speech text exceeds maximum allowed length of " + maxInputChars);
         }
 
-        String resolvedLang = resolveLanguage(language);
+        String resolvedLang = resolveSpokenLanguage(language, rawText);
         String resolvedVoice = resolveVoice(voice);
         String spokenText = preparationService.prepareForSpeech(rawText, resolvedLang);
         if (!StringUtils.hasText(spokenText)) {
@@ -133,15 +133,54 @@ public class SpeechService {
         return entry;
     }
 
-    private String resolveLanguage(String language) {
+    public static String resolveSpokenLanguage(String language, String sampleText) {
         if (!StringUtils.hasText(language)) {
-            return "en";
+            return inferLanguageFromText(sampleText, "en");
         }
         String normalized = language.trim().toLowerCase();
-        if (!SUPPORTED_LANGUAGES.contains(normalized)) {
-            throw new InvalidVoiceInputException("Unsupported language: " + language + ". Supported: en, hi, mr, auto");
+        if ("auto".equals(normalized)) {
+            return inferLanguageFromText(sampleText, "en");
         }
-        return "auto".equals(normalized) ? "en" : normalized;
+        if ("mr".equals(normalized) || "mr-in".equals(normalized) || "marathi".equals(normalized)) {
+            return "mr";
+        }
+        if ("hi".equals(normalized) || "hi-in".equals(normalized) || "hindi".equals(normalized)) {
+            return "hi";
+        }
+        if ("en".equals(normalized) || "en-in".equals(normalized) || "english".equals(normalized)) {
+            // If UI passed "en" by default but the actual response/transcript is in Devanagari, speak in Marathi/Hindi
+            String inferred = inferLanguageFromText(sampleText, "en");
+            return "en".equals(inferred) ? "en" : inferred;
+        }
+        throw new InvalidVoiceInputException("Unsupported language: " + language + ". Supported: en, hi, mr, auto");
+    }
+
+    private static String inferLanguageFromText(String text, String fallback) {
+        if (!StringUtils.hasText(text)) {
+            return fallback;
+        }
+        boolean hasDevanagari = text.chars().anyMatch(ch -> ch >= 0x0900 && ch <= 0x097F);
+        if (!hasDevanagari) {
+            return fallback;
+        }
+        // Marathi-specific character (ळ) or common Marathi words
+        if (text.indexOf('\u0933') >= 0
+                || text.contains("आहे")
+                || text.contains("नाही")
+                || text.contains("आजचे")
+                || text.contains("दाखवा")
+                || text.contains("संकलन")
+                || text.contains("मला")
+                || text.contains("तुमचे")
+                || text.contains("रुपये")
+                || text.contains("झाले")) {
+            return "mr";
+        }
+        return "hi";
+    }
+
+    private String resolveLanguage(String language) {
+        return resolveSpokenLanguage(language, null);
     }
 
     private String resolveLanguageSafe(String language) {
