@@ -29,19 +29,27 @@ public class OpenAiCompatibleSttClient implements SpeechToTextClient {
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleSttClient.class);
     private static final Set<String> EXPLICIT_LANGUAGES = Set.of("en", "hi", "mr");
 
+    private static final String DEFAULT_MIXED_PROMPT =
+            "Smart Dairy Assistant. Mixed Marathi, Hindi, and English dairy terms: "
+                    + "milk collection, cow, buffalo, fat, SNF, rate, litre, farmer, ledger, payment, feed stock, "
+                    + "दूध संकलन, गाय, म्हैस, शेतकरी, पेमेंट, आजचे, दाखवा, किती, दूध कलेक्शन, किसान, बकाया.";
+
     private final RestClient sttRestClient;
     private final ObjectMapper objectMapper;
     private final String apiKey;
     private final String model;
+    private final String prompt;
 
     public OpenAiCompatibleSttClient(
             ObjectMapper objectMapper,
             @Value("${smartdairy.stt.base-url:https://api.groq.com/openai/v1}") String baseUrl,
             @Value("${smartdairy.stt.api-key:}") String apiKey,
-            @Value("${smartdairy.stt.model:whisper-large-v3-turbo}") String model) {
+            @Value("${smartdairy.stt.model:whisper-large-v3-turbo}") String model,
+            @Value("${smartdairy.stt.prompt:}") String prompt) {
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
         this.model = model;
+        this.prompt = StringUtils.hasText(prompt) ? prompt : DEFAULT_MIXED_PROMPT;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
@@ -84,6 +92,9 @@ public class OpenAiCompatibleSttClient implements SpeechToTextClient {
         bodyBuilder.part("file", resource).contentType(fileMediaType);
         bodyBuilder.part("model", model);
         bodyBuilder.part("response_format", "verbose_json");
+        if (StringUtils.hasText(prompt)) {
+            bodyBuilder.part("prompt", prompt);
+        }
 
         if (StringUtils.hasText(languageHint) && EXPLICIT_LANGUAGES.contains(languageHint.trim().toLowerCase())) {
             bodyBuilder.part("language", languageHint.trim().toLowerCase());
