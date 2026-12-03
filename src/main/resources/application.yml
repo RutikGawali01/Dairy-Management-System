@@ -91,10 +91,15 @@ smartdairy:
     max-file-bytes: ${STT_MAX_FILE_BYTES:10485760}
     min-confidence: ${STT_MIN_CONFIDENCE:0.45}
   tts:
+    provider: ${TTS_PROVIDER:openai}
     base-url: ${TTS_BASE_URL:https://api.openai.com/v1}
     api-key: ${TTS_API_KEY:}
     model: ${TTS_MODEL:tts-1}
     default-voice: ${TTS_DEFAULT_VOICE:alloy}
+    sarvam:
+      base-url: ${SARVAM_TTS_BASE_URL:https://api.sarvam.ai}
+      model: ${SARVAM_TTS_MODEL:bulbul:v3}
+      default-speaker: ${SARVAM_TTS_SPEAKER:shubh}
     timeout-seconds: ${TTS_TIMEOUT_SECONDS:15}
     max-input-chars: ${TTS_MAX_INPUT_CHARS:4000}
     max-text-chars: ${TTS_MAX_SPEECH_CHARS:800}

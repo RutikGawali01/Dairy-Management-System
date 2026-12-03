@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ import java.util.Map;
  * or any compatible TTS endpoint.
  */
 @Component
+@ConditionalOnProperty(name = "smartdairy.tts.provider", havingValue = "openai", matchIfMissing = true)
 public class OpenAiCompatibleTtsClient implements TextToSpeechClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleTtsClient.class);
