@@ -3664,6 +3664,27 @@ export default function Dashboard() {
         onClose={() => setSnapshotEntry(null)}
       />
 
+      {/* ══════════════════════════════════════════════════════════════
+          FLOATING ASK AI ASSISTANT BUTTON (ALL DASHBOARD SECTIONS)
+      ══════════════════════════════════════════════════════════════ */}
+      {dbTab !== 'assistant' && (
+        <button
+          type="button"
+          onClick={() => {
+            setDbTab('assistant');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          title="Ask AI Assistant"
+          aria-label="Ask AI Assistant"
+          className="print:hidden fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 group flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-[#0052cc] to-[#2684ff] hover:from-[#0747a6] hover:to-[#0052cc] text-white shadow-lg shadow-blue-600/30 hover:shadow-xl hover:shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer ring-4 ring-white/80"
+        >
+          <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 group-hover:rotate-12 transition-transform duration-200" />
+          <span className="text-[9px] sm:text-[10px] font-bold tracking-tight leading-none mt-0.5">
+            Ask AI
+          </span>
+        </button>
+      )}
+
     </div>
   </div>
   );
