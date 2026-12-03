@@ -111,7 +111,8 @@ public class AssistantService {
                         request.language(),
                         request.voice(),
                         dairyId,
-                        userId
+                        userId,
+                        request.message()
                 );
             }
 

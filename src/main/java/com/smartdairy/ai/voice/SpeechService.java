@@ -57,6 +57,16 @@ public class SpeechService {
             String voice,
             String dairyId,
             String userId) {
+        return generateSpeech(rawText, language, voice, dairyId, userId, null);
+    }
+
+    public SpeechResponse generateSpeech(
+            String rawText,
+            String language,
+            String voice,
+            String dairyId,
+            String userId,
+            String userQuery) {
         if (!StringUtils.hasText(rawText)) {
             throw new InvalidVoiceInputException("Speech text must not be empty");
         }
@@ -66,7 +76,7 @@ public class SpeechService {
 
         String resolvedLang = resolveSpokenLanguage(language, rawText);
         String resolvedVoice = resolveVoice(voice);
-        String spokenText = preparationService.prepareForSpeech(rawText, resolvedLang);
+        String spokenText = preparationService.prepareForSpeech(rawText, resolvedLang, userQuery);
         if (!StringUtils.hasText(spokenText)) {
             throw new InvalidVoiceInputException("No speakable text available after formatting");
         }
@@ -117,8 +127,18 @@ public class SpeechService {
             String voice,
             String dairyId,
             String userId) {
+        return tryGenerateForAssistant(rawText, language, voice, dairyId, userId, null);
+    }
+
+    public SpeechResponse tryGenerateForAssistant(
+            String rawText,
+            String language,
+            String voice,
+            String dairyId,
+            String userId,
+            String userQuery) {
         try {
-            return generateSpeech(rawText, language, voice, dairyId, userId);
+            return generateSpeech(rawText, language, voice, dairyId, userId, userQuery);
         } catch (Exception ex) {
             log.warn("Non-blocking TTS failure for dairy '{}': {}", dairyId, ex.getMessage());
             return SpeechResponse.failed(resolveLanguageSafe(language), ex.getMessage());

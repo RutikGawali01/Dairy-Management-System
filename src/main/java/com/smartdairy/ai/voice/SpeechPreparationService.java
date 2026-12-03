@@ -51,19 +51,23 @@ public class SpeechPreparationService {
     }
 
     public String prepareForSpeech(String rawResponse) {
-        return prepareForSpeech(rawResponse, "en");
+        return prepareForSpeech(rawResponse, "en", null);
     }
 
     public String prepareForSpeech(String rawResponse, String language) {
+        return prepareForSpeech(rawResponse, language, null);
+    }
+
+    public String prepareForSpeech(String rawResponse, String language, String userQuery) {
         if (!StringUtils.hasText(rawResponse)) {
             return "";
         }
 
         String resolvedLang = normalizeLanguage(language);
 
-        if (chatClient != null && needsConversationalRewrite(rawResponse)) {
+        if (chatClient != null && needsConversationalRewrite(rawResponse, userQuery)) {
             try {
-                String rewritten = rewriteWithLlm(rawResponse, resolvedLang);
+                String rewritten = rewriteWithLlm(rawResponse, resolvedLang, userQuery);
                 if (StringUtils.hasText(rewritten)) {
                     return cleanupAndTruncate(rewritten, resolvedLang, false);
                 }
@@ -76,11 +80,18 @@ public class SpeechPreparationService {
     }
 
     boolean needsConversationalRewrite(String rawResponse) {
-        return rawResponse.length() > REWRITE_CHAR_THRESHOLD
-                || STRUCTURED_CONTENT.matcher(rawResponse).find();
+        return needsConversationalRewrite(rawResponse, null);
     }
 
-    private String rewriteWithLlm(String rawResponse, String language) {
+    boolean needsConversationalRewrite(String rawResponse, String userQuery) {
+        if (rawResponse.length() > REWRITE_CHAR_THRESHOLD
+                || STRUCTURED_CONTENT.matcher(rawResponse).find()) {
+            return true;
+        }
+        return StringUtils.hasText(userQuery) && (rawResponse.contains("\n") || rawResponse.length() > 100);
+    }
+
+    private String rewriteWithLlm(String rawResponse, String language, String userQuery) {
         String languageInstruction = switch (language) {
             case "hi" -> "Hindi (हिन्दी in Devanagari script)";
             case "mr" -> "Marathi (मराठी in Devanagari script)";
@@ -89,19 +100,24 @@ public class SpeechPreparationService {
 
         String systemPrompt = """
                 You are a friendly dairy assistant speaking aloud to a dairy owner.
-                Rewrite the provided assistant response into 2 to 4 natural, conversational sentences in %s.
+                Rewrite the provided assistant response into 1 to 4 natural, conversational sentences in %s.
                 Rules:
                 - Sound like a helpful human speaking directly to the owner.
-                - Read only what is important to answer the owner's request (key totals, counts, dates, farmer names/IDs, litres, and rupee amounts). Do NOT invent any numbers.
+                - Speak ONLY what is required to directly answer the owner's question. Focus on the specific metric, farmer, or summary the owner asked for rather than reading unrelated details.
+                - Preserve all relevant numbers, totals, counts, dates, farmer names/IDs, litres, and rupee amounts accurately. Do NOT invent any numbers.
                 - Always respond strictly in %s — NEVER translate Marathi or Hindi into English.
                 - Never read markdown table headers, pipe symbols, bullet numbers, or emojis.
                 - Write units naturally for speech (e.g. litres/rupees in English, लीटर/रुपये in Hindi or Marathi).
                 - Output ONLY the plain spoken text.
                 """.formatted(languageInstruction, languageInstruction);
 
+        String userPayload = StringUtils.hasText(userQuery)
+                ? "Owner's Question: " + userQuery.trim() + "\n\nAssistant Response:\n" + rawResponse
+                : rawResponse;
+
         return chatClient.prompt()
                 .system(systemPrompt)
-                .user(rawResponse)
+                .user(userPayload)
                 .call()
                 .content();
     }

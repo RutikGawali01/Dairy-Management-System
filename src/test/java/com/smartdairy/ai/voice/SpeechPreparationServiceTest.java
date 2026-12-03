@@ -89,5 +89,29 @@ class SpeechPreparationServiceTest {
         assertThat(spoken).isEqualTo("Today total collection is 850 litres.");
         verify(chatClient, never()).prompt();
     }
+
+    @Test
+    void passesOwnerQuestionToLlmForFocusedSpokenSummary() {
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class);
+        ChatClient.CallResponseSpec callSpec = mock(ChatClient.CallResponseSpec.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ChatClient> provider = mock(ObjectProvider.class);
+
+        when(provider.getIfAvailable()).thenReturn(chatClient);
+        when(chatClient.prompt()).thenReturn(requestSpec);
+        when(requestSpec.system(anyString())).thenReturn(requestSpec);
+        when(requestSpec.user(anyString())).thenReturn(requestSpec);
+        when(requestSpec.call()).thenReturn(callSpec);
+        when(callSpec.content()).thenReturn("आज गाईचे दूध 520 लीटर झाले आहे.");
+
+        SpeechPreparationService service = new SpeechPreparationService(800, provider);
+        String multiLineAnswer = "Cow: 520 L\nBuffalo: 330 L\nTotal: 850 L";
+
+        String spoken = service.prepareForSpeech(multiLineAnswer, "mr", "फक्त गाईचे दूध किती झाले?");
+
+        assertThat(spoken).isEqualTo("आज गाईचे दूध 520 लीटर झाले आहे.");
+        verify(requestSpec).user(org.mockito.ArgumentMatchers.contains("Owner's Question: फक्त गाईचे दूध किती झाले?"));
+    }
 }
 
