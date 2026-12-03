@@ -66,7 +66,7 @@ public class SpeechService {
 
         String resolvedLang = resolveLanguage(language);
         String resolvedVoice = resolveVoice(voice);
-        String spokenText = preparationService.prepareForSpeech(rawText);
+        String spokenText = preparationService.prepareForSpeech(rawText, resolvedLang);
         if (!StringUtils.hasText(spokenText)) {
             throw new InvalidVoiceInputException("No speakable text available after formatting");
         }
