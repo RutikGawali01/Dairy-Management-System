@@ -206,6 +206,12 @@ export default function Dashboard() {
   const [farmerModalOpen, setFarmerModalOpen] = useState(false);
   const [dealerModalOpen, setDealerModalOpen] = useState(false);
   const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
+  const inFlightActionsRef = useRef<Set<string>>(new Set());
+  const [isSubmittingFeedSale, setIsSubmittingFeedSale] = useState(false);
+  const [isSubmittingDealer, setIsSubmittingDealer] = useState(false);
+  const [isSubmittingPurchase, setIsSubmittingPurchase] = useState(false);
+  const [togglingFarmerId, setTogglingFarmerId] = useState<string | null>(null);
+  const [togglingDealerId, setTogglingDealerId] = useState<string | null>(null);
 
   // Rate Chart & Historical Collection Modals
   const [snapshotEntry, setSnapshotEntry] = useState<MilkEntry | null>(null);
@@ -785,30 +791,47 @@ export default function Dashboard() {
   };
 
   const handleToggleFarmer = async (id: string, currentStatus: boolean) => {
-    const success = await toggleFarmerStatus(id);
-    if (success) {
-      setFarmerSuccessMsg(`Farmer ${currentStatus ? 'deactivated' : 'activated'} successfully.`);
-    } else {
-      setFarmerErrorMsg(`Failed to ${currentStatus ? 'deactivate' : 'activate'} farmer.`);
+    const lockKey = `toggleFarmer:${id}`;
+    if (inFlightActionsRef.current.has(lockKey)) return;
+    inFlightActionsRef.current.add(lockKey);
+    setTogglingFarmerId(id);
+    try {
+      const success = await toggleFarmerStatus(id);
+      if (success) {
+        setFarmerSuccessMsg(`Farmer ${currentStatus ? 'deactivated' : 'activated'} successfully.`);
+      } else {
+        setFarmerErrorMsg(`Failed to ${currentStatus ? 'deactivate' : 'activate'} farmer.`);
+      }
+    } finally {
+      inFlightActionsRef.current.delete(lockKey);
+      setTogglingFarmerId(null);
     }
   };
 
   const handleAddDealerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('dealerSubmit')) return;
     if (!dName || !dCode) { alert('Dealer Name and Code are required'); return; }
-    let success;
-    if (editDealerId) {
-      success = await updateDealer(editDealerId, { name: dName, phone: dPhone, address: dAddress, code: dCode });
-    } else {
-      success = await addDealer({ name: dName, phone: dPhone, address: dAddress, code: dCode });
-    }
-    if (success) {
-      setDealerModalOpen(false);
-      setEditDealerId(null);
-      setDName(''); setDPhone(''); setDAddress(''); setDCode('');
-    } else {
-      const err = useFeedStore.getState().error;
-      alert(err || `Failed to ${editDealerId ? 'update' : 'create'} dealer.`);
+    inFlightActionsRef.current.add('dealerSubmit');
+    setIsSubmittingDealer(true);
+    try {
+      let success;
+      if (editDealerId) {
+        success = await updateDealer(editDealerId, { name: dName, phone: dPhone, address: dAddress, code: dCode });
+      } else {
+        success = await addDealer({ name: dName, phone: dPhone, address: dAddress, code: dCode });
+      }
+      if (success) {
+        setDealerModalOpen(false);
+        setEditDealerId(null);
+        setDName(''); setDPhone(''); setDAddress(''); setDCode('');
+      } else {
+        const err = useFeedStore.getState().error;
+        alert(err || `Failed to ${editDealerId ? 'update' : 'create'} dealer.`);
+      }
+    } finally {
+      inFlightActionsRef.current.delete('dealerSubmit');
+      setIsSubmittingDealer(false);
     }
   };
 
@@ -822,31 +845,48 @@ export default function Dashboard() {
   };
 
   const handleToggleDealer = async (id: string) => {
-    const success = await toggleDealerStatus(id);
-    if (!success) {
-      const err = useFeedStore.getState().error;
-      alert(err || 'Failed to toggle dealer status.');
+    const lockKey = `toggleDealer:${id}`;
+    if (inFlightActionsRef.current.has(lockKey)) return;
+    inFlightActionsRef.current.add(lockKey);
+    setTogglingDealerId(id);
+    try {
+      const success = await toggleDealerStatus(id);
+      if (!success) {
+        const err = useFeedStore.getState().error;
+        alert(err || 'Failed to toggle dealer status.');
+      }
+    } finally {
+      inFlightActionsRef.current.delete(lockKey);
+      setTogglingDealerId(null);
     }
   };
 
   const handleRecordPurchaseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('purchaseSubmit')) return;
     if (!pDealerId) { alert('Please select a wholesale dealer'); return; }
-    const success = await recordPurchase({
-      dealerId: pDealerId,
-      foodName: pFoodName,
-      quantity: Number(pQty),
-      buyRate: Number(pBuyRate),
-      sellRate: Number(pSellRate),
-      amountPaid: Number(pPaid),
-      purchaseDate: new Date(pDate).toISOString(),
-    });
-    if (success) {
-      setPurchaseModalOpen(false);
-      setPDealerId(''); setPFoodName(''); setPQty(''); setPBuyRate(''); setPSellRate(''); setPPaid('');
-    } else {
-      const err = useFeedStore.getState().error;
-      alert(err || 'Failed to record purchase.');
+    inFlightActionsRef.current.add('purchaseSubmit');
+    setIsSubmittingPurchase(true);
+    try {
+      const success = await recordPurchase({
+        dealerId: pDealerId,
+        foodName: pFoodName,
+        quantity: Number(pQty),
+        buyRate: Number(pBuyRate),
+        sellRate: Number(pSellRate),
+        amountPaid: Number(pPaid),
+        purchaseDate: new Date(pDate).toISOString(),
+      });
+      if (success) {
+        setPurchaseModalOpen(false);
+        setPDealerId(''); setPFoodName(''); setPQty(''); setPBuyRate(''); setPSellRate(''); setPPaid('');
+      } else {
+        const err = useFeedStore.getState().error;
+        alert(err || 'Failed to record purchase.');
+      }
+    } finally {
+      inFlightActionsRef.current.delete('purchaseSubmit');
+      setIsSubmittingPurchase(false);
     }
   };
 
@@ -929,23 +969,32 @@ export default function Dashboard() {
 
   const handleFeedSaleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('feedSaleSubmit')) return;
     const farmer = farmers.find(f => f.id === saleFarmerId);
     if (!farmer) { alert('Select a farmer'); return; }
     if (!salePurchaseId) { alert('Select a feed batch to sell from'); return; }
-    const success = await recordSale({
-      customerId: farmer.id,
-      foodPurchaseId: salePurchaseId,
-      quantity: Number(saleQty),
-      amountPaid: saleCredit ? 0 : Number(salePaidAmount),
-      isCashPayment: !saleCredit,
-      saleDate: new Date().toISOString(),
-    });
-    if (success) {
-      setSaleFarmerId(''); setSalePurchaseId(''); setSaleQty('1');
+    inFlightActionsRef.current.add('feedSaleSubmit');
+    setIsSubmittingFeedSale(true);
+    try {
+      const success = await recordSale({
+        customerId: farmer.id,
+        foodPurchaseId: salePurchaseId,
+        quantity: Number(saleQty),
+        amountPaid: saleCredit ? 0 : Number(salePaidAmount),
+        isCashPayment: !saleCredit,
+        saleDate: new Date().toISOString(),
+      });
+      if (success) {
+        setSaleFarmerId(''); setSalePurchaseId(''); setSaleQty('1');
+      }
+    } finally {
+      inFlightActionsRef.current.delete('feedSaleSubmit');
+      setIsSubmittingFeedSale(false);
     }
   };
 
   const handleBillSettlement = async () => {
+    if (inFlightActionsRef.current.has('billSettlement')) return;
     if (!targetBillingFarmer || billingCollections.length === 0) {
       alert('No collections to settle for this period.');
       return;
@@ -965,32 +1014,38 @@ export default function Dashboard() {
       return;
     }
 
-    const success = await createSettlement({
-      customerId: targetBillingFarmer.id,
-      startDate: billingStartDate,
-      endDate: billingEndDate,
-      totalAmount: billingTotalGross,
-      netPayable: billingNetPayable,
-      advanceDeductionAmount: deduction,
-      litres: billingTotalQty,
-      avgFat,
-      avgSnf,
-      milkEntryIds: billingCollections.map((c) => c.id),
-      remarks: `Settlement for ${targetBillingFarmer.name} (${billingStartDate} to ${billingEndDate})`,
-    });
+    inFlightActionsRef.current.add('billSettlement');
+    try {
+      const success = await createSettlement({
+        customerId: targetBillingFarmer.id,
+        startDate: billingStartDate,
+        endDate: billingEndDate,
+        totalAmount: billingTotalGross,
+        netPayable: billingNetPayable,
+        advanceDeductionAmount: deduction,
+        litres: billingTotalQty,
+        avgFat,
+        avgSnf,
+        milkEntryIds: billingCollections.map((c) => c.id),
+        remarks: `Settlement for ${targetBillingFarmer.name} (${billingStartDate} to ${billingEndDate})`,
+      });
 
-    if (success) {
-      alert(`Bill settled successfully for ₹${billingNetPayable}!`);
-      setBillingFarmerId('');
-      setBillingAdvanceDeduction('');
-      fetchSettlements();
-    } else {
-      alert(billingError || 'Failed to settle bill');
+      if (success) {
+        alert(`Bill settled successfully for ₹${billingNetPayable}!`);
+        setBillingFarmerId('');
+        setBillingAdvanceDeduction('');
+        fetchSettlements();
+      } else {
+        alert(billingError || 'Failed to settle bill');
+      }
+    } finally {
+      inFlightActionsRef.current.delete('billSettlement');
     }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('saveProfile')) return;
     setProfileFormError('');
     setProfileSuccessMsg('');
 
@@ -999,54 +1054,66 @@ export default function Dashboard() {
       return;
     }
 
-    const ok = await updateProfile({
-      ownerName: profOwnerName.trim(),
-      mobile: profMobile.trim(),
-      dairyName: profDairyName.trim(),
-      village: profVillage.trim(),
-      taluka: profTaluka.trim(),
-      district: profDistrict.trim(),
-      state: profState.trim(),
-      collectionType: profCollectionType,
-      milkType: profMilkType,
-      collectionShift: profCollectionShift,
-      morningShiftStart: profMorningShiftStart,
-      morningShiftEnd: profMorningShiftEnd,
-      eveningShiftStart: profEveningShiftStart,
-      eveningShiftEnd: profEveningShiftEnd,
-      paymentPeriod: profPaymentPeriod,
-      gstin: profGstin.trim() || undefined,
-    });
+    inFlightActionsRef.current.add('saveProfile');
+    try {
+      const ok = await updateProfile({
+        ownerName: profOwnerName.trim(),
+        mobile: profMobile.trim(),
+        dairyName: profDairyName.trim(),
+        village: profVillage.trim(),
+        taluka: profTaluka.trim(),
+        district: profDistrict.trim(),
+        state: profState.trim(),
+        collectionType: profCollectionType,
+        milkType: profMilkType,
+        collectionShift: profCollectionShift,
+        morningShiftStart: profMorningShiftStart,
+        morningShiftEnd: profMorningShiftEnd,
+        eveningShiftStart: profEveningShiftStart,
+        eveningShiftEnd: profEveningShiftEnd,
+        paymentPeriod: profPaymentPeriod,
+        gstin: profGstin.trim() || undefined,
+      });
 
-    if (ok) {
-      setProfileSuccessMsg('Profile and dairy settings updated successfully!');
-      fetchDashboard();
-    } else {
-      setProfileFormError(profileError || 'Failed to update profile.');
+      if (ok) {
+        setProfileSuccessMsg('Profile and dairy settings updated successfully!');
+        fetchDashboard();
+      } else {
+        setProfileFormError(profileError || 'Failed to update profile.');
+      }
+    } finally {
+      inFlightActionsRef.current.delete('saveProfile');
     }
   };
 
   const handleCreateAdvanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('createAdvance')) return;
     if (!advCustomerId || !advAmount || Number(advAmount) <= 0) {
       alert('Please select a farmer and enter a valid positive amount.');
       return;
     }
-    const success = await createAdvance({
-      customerId: advCustomerId,
-      amount: Number(advAmount),
-      givenDate: advDate,
-      notes: advNotes,
-    });
-    if (success) {
-      setAdvanceModalOpen(false);
-      setAdvCustomerId(''); setAdvAmount(''); setAdvNotes('');
-      fetchFarmers();
+    inFlightActionsRef.current.add('createAdvance');
+    try {
+      const success = await createAdvance({
+        customerId: advCustomerId,
+        amount: Number(advAmount),
+        givenDate: advDate,
+        notes: advNotes,
+      });
+      if (success) {
+        setAdvanceModalOpen(false);
+        setAdvCustomerId(''); setAdvAmount(''); setAdvNotes('');
+        fetchFarmers();
+      }
+    } finally {
+      inFlightActionsRef.current.delete('createAdvance');
     }
   };
 
   const handleRepaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inFlightActionsRef.current.has('repayAdvance')) return;
     if (!selectedAdvance) return;
     const amountNum = Number(repayAmount);
     if (!amountNum || amountNum <= 0) {
@@ -1057,15 +1124,20 @@ export default function Dashboard() {
       alert(`Repayment amount cannot exceed pending balance of ₹${selectedAdvance.pendingAmount.toFixed(2)}`);
       return;
     }
-    const success = await addRepayment(selectedAdvance.id, {
-      amount: amountNum,
-      notes: repayNotes,
-    });
-    if (success) {
-      setRepaymentModalOpen(false);
-      setSelectedAdvance(null);
-      setRepayAmount(''); setRepayNotes('');
-      fetchFarmers();
+    inFlightActionsRef.current.add('repayAdvance');
+    try {
+      const success = await addRepayment(selectedAdvance.id, {
+        amount: amountNum,
+        notes: repayNotes,
+      });
+      if (success) {
+        setRepaymentModalOpen(false);
+        setSelectedAdvance(null);
+        setRepayAmount(''); setRepayNotes('');
+        fetchFarmers();
+      }
+    } finally {
+      inFlightActionsRef.current.delete('repayAdvance');
     }
   };
 
@@ -2203,7 +2275,7 @@ export default function Dashboard() {
                           </td>
                           <td className="py-3.5 text-right space-x-2">
                             <button onClick={() => handleEditFarmerClick(f)} className="text-blue-600 hover:text-blue-800 font-semibold text-[11px] cursor-pointer">Edit</button>
-                            <button onClick={() => handleToggleFarmer(f.id, isFarmerActive)} className={`${isFarmerActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer`}>
+                            <button onClick={() => handleToggleFarmer(f.id, isFarmerActive)} disabled={togglingFarmerId === f.id} className={`${isFarmerActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}>
                               {isFarmerActive ? 'Deactivate' : 'Activate'}
                             </button>
                           </td>
@@ -2364,8 +2436,12 @@ export default function Dashboard() {
                       <label htmlFor="saleCredit" className="text-xs font-medium text-gray-500">{t('dashboard', 'bookOnCredit')}</label>
                     </div>
 
-                    <button type="submit" className="w-full bg-[#0052cc] hover:bg-[#0747a6] text-white font-bold text-xs py-2.5 rounded-lg transition shadow-md cursor-pointer">
-                      {t('dashboard', 'recordFeedSale')}
+                    <button
+                      type="submit"
+                      disabled={isSubmittingFeedSale}
+                      className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-bold text-xs py-2.5 rounded-lg transition shadow-md cursor-pointer"
+                    >
+                      {isSubmittingFeedSale ? 'Recording Sale...' : t('dashboard', 'recordFeedSale')}
                     </button>
                   </form>
                 </div>
@@ -2622,7 +2698,7 @@ export default function Dashboard() {
                           </td>
                           <td className="py-2.5 text-right space-x-2">
                             <button onClick={() => handleEditDealerClick(d)} className="text-blue-600 hover:text-blue-800 font-semibold text-[11px] cursor-pointer">Edit</button>
-                            <button onClick={() => handleToggleDealer(d.id)} className={`${d.isActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer`}>
+                            <button onClick={() => handleToggleDealer(d.id)} disabled={togglingDealerId === d.id} className={`${d.isActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}>
                               {d.isActive ? 'Deactivate' : 'Activate'}
                             </button>
                           </td>
@@ -3379,8 +3455,12 @@ export default function Dashboard() {
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider">{t('dashboard', 'address')}</label>
                 <input type="text" value={dAddress} onChange={(e) => setDAddress(e.target.value)} placeholder={t('dashboard', 'addressPlaceholder')} className="mt-1 w-full light-input rounded py-1.5 px-2.5" />
               </div>
-              <button type="submit" className="w-full bg-[#0052cc] hover:bg-[#0747a6] text-white font-bold py-2 rounded transition cursor-pointer">
-                {editDealerId ? 'Update Dealer' : t('dashboard', 'createDealer')}
+              <button
+                type="submit"
+                disabled={isSubmittingDealer}
+                className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-bold py-2 rounded transition cursor-pointer"
+              >
+                {isSubmittingDealer ? 'Saving...' : (editDealerId ? 'Update Dealer' : t('dashboard', 'createDealer'))}
               </button>
             </form>
           </div>
@@ -3435,8 +3515,12 @@ export default function Dashboard() {
                 <label className="block text-xs font-semibold text-gray-600">{t('dashboard', 'purchaseDate')}</label>
                 <input type="date" value={pDate} onChange={(e) => setPDate(e.target.value)} className="mt-1 w-full light-input rounded-lg py-1.5 px-2.5" required />
               </div>
-              <button type="submit" className="w-full bg-[#0052cc] hover:bg-[#0747a6] text-white font-bold py-2 rounded transition cursor-pointer">
-                {t('dashboard', 'logBulkPurchase')}
+              <button
+                type="submit"
+                disabled={isSubmittingPurchase}
+                className="w-full bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 disabled:cursor-not-allowed text-white font-bold py-2 rounded transition cursor-pointer"
+              >
+                {isSubmittingPurchase ? 'Recording...' : t('dashboard', 'logBulkPurchase')}
               </button>
             </form>
           </div>
