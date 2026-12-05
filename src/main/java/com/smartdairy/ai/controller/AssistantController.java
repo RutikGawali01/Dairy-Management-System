@@ -116,17 +116,34 @@ public class AssistantController {
     public CompletableFuture<ResponseEntity<AssistantResponse>> chat(
             @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
             @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestHeader(value = "X-USER-ROLE", required = false) String headerRole,
+            @RequestHeader(value = "X-Request-ID", required = false) String requestId,
             @Valid @RequestBody AssistantRequest request) {
+        String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
+        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        String dairyId = StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId();
+        String userId = StringUtils.hasText(headerUserId) ? headerUserId : request.userId();
+
+        TenantContext.setContext(dairyId, userId, resolvedRole, request.conversationId());
+        TenantContext.setRequestId(resolvedRequestId);
+
         AssistantRequest resolved = new AssistantRequest(
                 request.message(),
-                StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId(),
+                dairyId,
                 request.conversationId(),
-                StringUtils.hasText(headerUserId) ? headerUserId : request.userId(),
+                userId,
                 request.voiceOutputMode(),
                 request.language(),
                 request.voice()
         );
-        return assistantService.chat(resolved).thenApply(ResponseEntity::ok);
+        try {
+            return assistantService.chat(resolved)
+                    .thenApply(resp -> ResponseEntity.ok()
+                            .header("X-Request-ID", resolvedRequestId)
+                            .body(resp));
+        } finally {
+            TenantContext.clear();
+        }
     }
 
     @GetMapping("/conversations")

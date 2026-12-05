@@ -84,6 +84,17 @@ smartdairy:
     conversation-ttl-hours: ${AI_MEMORY_TTL_HOURS:24}
   security:
     api-key: ${APP_SECURITY_API_KEY:}
+  execution:
+    max-tool-calls: ${AI_MAX_TOOL_CALLS:8}
+    max-reasoning-rounds: ${AI_MAX_REASONING_ROUNDS:5}
+    backend-request-timeout: ${AI_BACKEND_REQUEST_TIMEOUT:5s}
+    overall-timeout: ${AI_OVERALL_TIMEOUT:30s}
+    max-retry-attempts: ${AI_MAX_RETRY_ATTEMPTS:1}
+    max-detailed-records: ${AI_MAX_DETAILED_RECORDS:100}
+    max-parallel-tools: ${AI_MAX_PARALLEL_TOOLS:4}
+    max-result-bytes: ${AI_MAX_RESULT_BYTES:16384}
+    rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:30}
+    max-concurrent-requests: ${AI_MAX_CONCURRENT_REQUESTS:16}
   stt:
     base-url: ${STT_BASE_URL:https://api.groq.com/openai/v1}
     api-key: ${STT_API_KEY:}

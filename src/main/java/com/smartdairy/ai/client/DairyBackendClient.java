@@ -109,14 +109,28 @@ public class DairyBackendClient {
         });
     }
 
+    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "fallbackApiCall")
+    public String getPendingPayments(String adminId, int page, int limit) {
+        return executeGet(adminId, uri -> uri.path("/api/ai/payments/pending")
+                .queryParam("page", page)
+                .queryParam("limit", limit)
+                .build());
+    }
+
     private String executeGet(String adminId, Function<UriBuilder, URI> uriFunction) {
         if (!tokenProvider.isConfigured()) {
             return "{\"error\":\"AI_INTERNAL_TOKEN_SECRET is not configured\"}";
         }
-        String token = tokenProvider.createToken(adminId, DEFAULT_ROLE);
-        String body = restClient.get()
+        String effectiveRole = StringUtils.hasText(TenantContext.getRole()) ? TenantContext.getRole() : DEFAULT_ROLE;
+        String token = tokenProvider.createToken(adminId, effectiveRole);
+        var requestSpec = restClient.get()
                 .uri(uriFunction)
-                .header("X-AI-Service-Token", token)
+                .header("X-AI-Service-Token", token);
+        String requestId = TenantContext.getRequestId();
+        if (StringUtils.hasText(requestId)) {
+            requestSpec = requestSpec.header("X-Request-ID", requestId);
+        }
+        String body = requestSpec
                 .retrieve()
                 .body(String.class);
         return body != null ? body : "{}";

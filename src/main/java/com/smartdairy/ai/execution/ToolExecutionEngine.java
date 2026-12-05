@@ -1,0 +1,353 @@
+package com.smartdairy.ai.execution;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartdairy.ai.client.TenantContext;
+import com.smartdairy.ai.tools.ToolRegistry;
+import com.smartdairy.ai.tools.dto.ToolResult;
+import com.smartdairy.ai.tools.registry.ToolDefinition;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * Centralized tool execution engine enforcing authorization, atomic budgets,
+ * bounded parallel execution, timeouts, transient retries, duplicate-call prevention,
+ * result size protection, and structured observability.
+ */
+@Service
+public class ToolExecutionEngine {
+
+    private static final Logger log = LoggerFactory.getLogger(ToolExecutionEngine.class);
+
+    private final ToolRegistry toolRegistry;
+    private final ToolExecutionGuard guard;
+    private final ExecutionProperties properties;
+    private final ObjectMapper objectMapper;
+    private final AsyncTaskExecutor toolExecutor;
+    private final MeterRegistry meterRegistry;
+
+    @Autowired
+    public ToolExecutionEngine(
+            ToolRegistry toolRegistry,
+            ToolExecutionGuard guard,
+            ExecutionProperties properties,
+            ObjectMapper objectMapper,
+            @Qualifier("toolExecutionExecutor") AsyncTaskExecutor toolExecutor,
+            @Autowired(required = false) MeterRegistry meterRegistry) {
+        this.toolRegistry = toolRegistry;
+        this.guard = guard;
+        this.properties = properties;
+        this.objectMapper = objectMapper;
+        this.toolExecutor = toolExecutor;
+        this.meterRegistry = meterRegistry;
+    }
+
+    public List<ToolExecutionResult> executeBatch(
+            List<AssistantMessage.ToolCall> toolCalls,
+            ToolExecutionContext context,
+            String executionPattern) {
+        if (toolCalls == null || toolCalls.isEmpty()) {
+            return List.of();
+        }
+        if (toolCalls.size() == 1) {
+            return List.of(executeSingle(toolCalls.get(0), context, executionPattern));
+        }
+
+        List<CompletableFuture<ToolExecutionResult>> futures = new ArrayList<>(toolCalls.size());
+        for (AssistantMessage.ToolCall call : toolCalls) {
+            CompletableFuture<ToolExecutionResult> future = CompletableFuture.supplyAsync(
+                    () -> executeSingle(call, context, "PARALLEL"),
+                    toolExecutor
+            );
+            futures.add(future);
+        }
+
+        List<ToolExecutionResult> results = new ArrayList<>(toolCalls.size());
+        long perBatchTimeoutMs = Math.max(200L, Math.min(
+                properties.getBackendRequestTimeout().toMillis() * (1L + properties.getMaxRetryAttempts()) + 500L,
+                Math.max(200L, context.remainingTime().toMillis())
+        ));
+
+        for (int i = 0; i < futures.size(); i++) {
+            AssistantMessage.ToolCall call = toolCalls.get(i);
+            CompletableFuture<ToolExecutionResult> future = futures.get(i);
+            try {
+                results.add(future.get(perBatchTimeoutMs, TimeUnit.MILLISECONDS));
+            } catch (TimeoutException ex) {
+                future.cancel(true);
+                results.add(buildErrorResult(call, "unknown", "TIMEOUT",
+                        "Tool execution timed out after " + perBatchTimeoutMs + " ms", 1, perBatchTimeoutMs));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                future.cancel(true);
+                results.add(buildErrorResult(call, "unknown", "CANCELLED",
+                        "Tool execution was interrupted", 1, 0L));
+            } catch (Exception ex) {
+                results.add(buildErrorResult(call, "unknown", "EXECUTION_ERROR",
+                        "Tool execution failed: " + ex.getMessage(), 1, 0L));
+            }
+        }
+        return results;
+    }
+
+    public ToolExecutionResult executeSingle(
+            AssistantMessage.ToolCall toolCall,
+            ToolExecutionContext context,
+            String pattern) {
+        long startNs = System.nanoTime();
+        String toolName = toolCall != null && toolCall.name() != null ? toolCall.name().trim() : "";
+
+        if (context.isExpired()) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, "unknown", "DEADLINE_EXCEEDED",
+                    "Overall assistant request deadline exceeded", 0, elapsedMs(startNs)));
+        }
+
+        String normalizedArgs;
+        try {
+            normalizedArgs = guard.normalizeArguments(toolCall != null ? toolCall.arguments() : "{}");
+        } catch (IllegalArgumentException ex) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, "unknown", "VALIDATION_ERROR", ex.getMessage(), 0, elapsedMs(startNs)));
+        }
+
+        Optional<ToolDefinition> registered = toolRegistry.findTool(toolName);
+        if (registered.isEmpty()) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, "unknown", "UNKNOWN_TOOL",
+                    "Tool '" + toolName + "' is not registered or not permitted", 0, elapsedMs(startNs)));
+        }
+
+        ToolDefinition definition = registered.get();
+        String domain = definition.metadata().domain();
+
+        Optional<ToolDefinition> authorized = toolRegistry.findAuthorizedTool(toolName, context);
+        if (authorized.isEmpty()) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, domain, "UNAUTHORIZED",
+                    "Role '" + context.getRole() + "' is not authorized for tool '" + toolName + "'", 0, elapsedMs(startNs)));
+        }
+
+        String fingerprint = guard.fingerprint(toolName, normalizedArgs, context.getTenantId());
+        ToolExecutionResult cached = context.getCachedResult(fingerprint);
+        if (cached != null && cached.success()) {
+            ToolExecutionResult reused = new ToolExecutionResult(
+                    toolCall.id(),
+                    toolName,
+                    domain,
+                    true,
+                    cached.payload(),
+                    cached.serializedForModel(),
+                    cached.truncated(),
+                    true,
+                    0,
+                    elapsedMs(startNs),
+                    null,
+                    null
+            );
+            return recordAndReturn(context, pattern, reused);
+        }
+
+        if (!context.getBudget().tryReserveLogicalCall()) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, domain, "BUDGET_EXCEEDED",
+                    "Maximum tool-call budget (" + context.getBudget().getMaxLogicalToolCalls() + ") reached for this request",
+                    0, elapsedMs(startNs)));
+        }
+
+        int maxAttempts = definition.metadata().retryEligible() ? 1 + properties.getMaxRetryAttempts() : 1;
+        ToolResult lastResult = null;
+        String lastErrorCategory = "BACKEND_ERROR";
+        String lastErrorMessage = "Tool execution failed";
+        int attempts = 0;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (context.isExpired()) {
+                lastErrorCategory = "DEADLINE_EXCEEDED";
+                lastErrorMessage = "Request deadline exceeded before attempt " + attempt;
+                break;
+            }
+            if (!context.getBudget().tryReservePhysicalAttempt()) {
+                lastErrorCategory = "BUDGET_EXCEEDED";
+                lastErrorMessage = "Physical backend attempt budget exhausted";
+                break;
+            }
+
+            attempts = attempt;
+            try {
+                lastResult = invokeWithContext(definition, normalizedArgs, context);
+                if (lastResult != null && lastResult.success()) {
+                    context.recordLastSuccessfulToolResult(lastResult);
+                    ToolExecutionGuard.NormalizedOutput normalized = guard.normalizeOutput(
+                            toolName, lastResult, definition.metadata().maxResultSize());
+                    ToolExecutionResult success = new ToolExecutionResult(
+                            toolCall.id(),
+                            toolName,
+                            domain,
+                            true,
+                            lastResult,
+                            normalized.json(),
+                            normalized.truncated(),
+                            false,
+                            attempts,
+                            elapsedMs(startNs),
+                            null,
+                            null
+                    );
+                    context.cacheSuccessfulResult(fingerprint, success);
+                    return recordAndReturn(context, pattern, success);
+                }
+
+                lastErrorMessage = lastResult != null && lastResult.error() != null
+                        ? lastResult.error()
+                        : "Backend returned unsuccessful tool result";
+                lastErrorCategory = classifyError(lastErrorMessage);
+                if (!isTransientCategory(lastErrorCategory) || attempt >= maxAttempts) {
+                    break;
+                }
+                sleepBackoff(context.remainingTime());
+            } catch (Exception ex) {
+                lastErrorMessage = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                lastErrorCategory = classifyError(lastErrorMessage);
+                if (!isTransientCategory(lastErrorCategory) || attempt >= maxAttempts) {
+                    break;
+                }
+                sleepBackoff(context.remainingTime());
+            }
+        }
+
+        return recordAndReturn(context, pattern, buildErrorResult(
+                toolCall, domain, lastErrorCategory, lastErrorMessage, attempts, elapsedMs(startNs)));
+    }
+
+    private ToolResult invokeWithContext(ToolDefinition definition, String normalizedArgs, ToolExecutionContext context)
+            throws Exception {
+        TenantContext.setContext(
+                context.getTenantId(),
+                context.getUserId(),
+                context.getRole(),
+                context.getConversationId()
+        );
+        TenantContext.setRequestId(context.getRequestId());
+        try {
+            String rawCallbackJson = definition.callback().call(normalizedArgs);
+            if (rawCallbackJson == null || rawCallbackJson.isBlank()) {
+                return ToolResult.error(definition.metadata().domain(), definition.metadata().name(), "Empty tool response");
+            }
+            return objectMapper.readValue(rawCallbackJson, ToolResult.class);
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    private ToolExecutionResult buildErrorResult(
+            AssistantMessage.ToolCall call,
+            String domain,
+            String category,
+            String message,
+            int attempts,
+            long durationMs) {
+        String toolName = call != null && call.name() != null ? call.name() : "unknown";
+        String callId = call != null ? call.id() : null;
+        ToolResult payload = ToolResult.error(domain, toolName, message);
+        ToolExecutionGuard.NormalizedOutput normalized = guard.normalizeOutput(toolName, payload, properties.getMaxResultBytes());
+        return new ToolExecutionResult(
+                callId,
+                toolName,
+                domain,
+                false,
+                payload,
+                normalized.json(),
+                normalized.truncated(),
+                false,
+                attempts,
+                durationMs,
+                category,
+                message
+        );
+    }
+
+    private ToolExecutionResult recordAndReturn(
+            ToolExecutionContext context,
+            String pattern,
+            ToolExecutionResult result) {
+        log.info("tool_execution requestId={} tenantId={} userId={} tool={} pattern={} success={} fromCache={} attempts={} durationMs={} errorCategory={}",
+                context.getRequestId(),
+                context.getTenantId(),
+                context.getUserId(),
+                result.toolName(),
+                pattern,
+                result.success(),
+                result.fromCache(),
+                result.attempts(),
+                result.durationMs(),
+                result.errorCategory());
+
+        if (meterRegistry != null) {
+            meterRegistry.counter("smartdairy.ai.tool.executions",
+                    "tool", result.toolName(),
+                    "status", result.success() ? "success" : "error",
+                    "pattern", pattern != null ? pattern : "UNKNOWN")
+                    .increment();
+            meterRegistry.timer("smartdairy.ai.tool.duration",
+                    "tool", result.toolName())
+                    .record(result.durationMs(), TimeUnit.MILLISECONDS);
+        }
+        return result;
+    }
+
+    private String classifyError(String message) {
+        if (message == null) {
+            return "BACKEND_ERROR";
+        }
+        String lower = message.toLowerCase();
+        if (lower.contains("timed out") || lower.contains("timeout")) {
+            return "TIMEOUT";
+        }
+        if (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") || lower.contains("permission")) {
+            return "UNAUTHORIZED";
+        }
+        if (lower.contains("400") || lower.contains("404") || lower.contains("invalid") || lower.contains("must not") || lower.contains("not found")) {
+            return "VALIDATION_ERROR";
+        }
+        if (lower.contains("temporarily unavailable") || lower.contains("502") || lower.contains("503") || lower.contains("504") || lower.contains("i/o error")) {
+            return "TRANSIENT_BACKEND_ERROR";
+        }
+        return "BACKEND_ERROR";
+    }
+
+    private boolean isTransientCategory(String category) {
+        return "TIMEOUT".equals(category) || "TRANSIENT_BACKEND_ERROR".equals(category);
+    }
+
+    private void sleepBackoff(Duration remaining) {
+        long jitterMs = ThreadLocalRandom.current().nextLong(50L, 150L);
+        if (remaining.toMillis() <= jitterMs + 250L) {
+            return;
+        }
+        try {
+            Thread.sleep(jitterMs);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private long elapsedMs(long startNs) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
+    }
+}
+

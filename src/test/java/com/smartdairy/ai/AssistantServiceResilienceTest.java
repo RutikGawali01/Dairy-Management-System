@@ -7,6 +7,11 @@ import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.service.AssistantService;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -52,11 +57,11 @@ class AssistantServiceResilienceTest {
         when(requestSpec.system(anyString())).thenReturn(requestSpec);
         when(requestSpec.user(anyString())).thenReturn(requestSpec);
         when(requestSpec.advisors(any(Consumer.class))).thenReturn(requestSpec);
-        when(requestSpec.tools(any(Object[].class))).thenReturn(requestSpec);
+        when(requestSpec.options(any(ChatOptions.class))).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(callResponseSpec);
-        when(callResponseSpec.content()).thenAnswer(invocation -> {
+        when(callResponseSpec.chatResponse()).thenAnswer(invocation -> {
             Thread.sleep(1500);
-            return "Too late";
+            return new ChatResponse(java.util.List.of(new Generation(new AssistantMessage("Too late"))));
         });
 
         assertThatThrownBy(() -> assistantService.chat(new AssistantRequest("Hello")).get())
@@ -75,9 +80,13 @@ class AssistantServiceResilienceTest {
         when(requestSpec.system(anyString())).thenReturn(requestSpec);
         when(requestSpec.user(anyString())).thenReturn(requestSpec);
         when(requestSpec.advisors(any(Consumer.class))).thenReturn(requestSpec);
-        when(requestSpec.tools(any(Object[].class))).thenReturn(requestSpec);
+        when(requestSpec.options(any(ChatOptions.class))).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(callResponseSpec);
-        when(callResponseSpec.content()).thenReturn("Collected 420.5 L today and feed stock is 50 bags.");
+        when(callResponseSpec.chatResponse()).thenReturn(
+                new ChatResponse(java.util.List.of(new Generation(
+                        new AssistantMessage("Collected 420.5 L today and feed stock is 50 bags.")
+                )))
+        );
 
         AssistantResponse response = assistantService
                 .chat(new AssistantRequest("Show today's collection and feed stock", "dairy-1", null))
@@ -85,7 +94,7 @@ class AssistantServiceResilienceTest {
 
         assertThat(response.status()).isEqualTo("COMPLETED");
         assertThat(response.response()).contains("420.5 L");
-        verify(requestSpec, atLeastOnce()).tools(any(Object[].class));
+        verify(requestSpec, atLeastOnce()).options(any(ChatOptions.class));
     }
 }
 

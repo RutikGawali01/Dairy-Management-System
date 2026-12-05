@@ -9,6 +9,12 @@ import com.smartdairy.ai.entity.AiConversationEntity;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
+import com.smartdairy.ai.execution.ExecutionProperties;
+import com.smartdairy.ai.execution.ToolExecutionBudget;
+import com.smartdairy.ai.execution.ToolExecutionContext;
+import com.smartdairy.ai.execution.ToolExecutionEngine;
+import com.smartdairy.ai.execution.ToolExecutionGuard;
+import com.smartdairy.ai.execution.ToolExecutionResult;
 import com.smartdairy.ai.tools.ToolRegistry;
 import com.smartdairy.ai.tools.dto.ToolResult;
 import com.smartdairy.ai.voice.SpeechService;
@@ -20,18 +26,31 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.SystemPromptTemplate;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.net.SocketTimeoutException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Orchestrates conversation resolution, Spring AI ChatMemory, role-scoped tool registration,
- * and resilient LLM execution.
+ * Orchestrates conversation resolution, Spring AI ChatMemory, and an application-managed
+ * multi-tool reasoning loop enforced by {@link ToolExecutionEngine} and {@link ToolExecutionGuard}.
  */
 @Service
 public class AssistantService {
@@ -42,29 +61,46 @@ public class AssistantService {
     private final ConversationService conversationService;
     private final ToolRegistry toolRegistry;
     private final SpeechService speechService;
+    private final ToolExecutionEngine toolExecutionEngine;
+    private final ToolExecutionGuard toolExecutionGuard;
+    private final ExecutionProperties executionProperties;
     private final SystemPromptTemplate systemPromptTemplate;
 
+    @Autowired
     public AssistantService(ChatClient chatClient,
                             ModelConfig modelConfig,
                             ConversationService conversationService,
                             ToolRegistry toolRegistry,
-                            SpeechService speechService) {
+                            SpeechService speechService,
+                            ToolExecutionEngine toolExecutionEngine,
+                            ToolExecutionGuard toolExecutionGuard,
+                            ExecutionProperties executionProperties) {
         this.chatClient = chatClient;
         this.conversationService = conversationService;
         this.toolRegistry = toolRegistry;
         this.speechService = speechService;
+        this.toolExecutionEngine = toolExecutionEngine;
+        this.toolExecutionGuard = toolExecutionGuard;
+        this.executionProperties = executionProperties;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
 
     @TimeLimiter(name = "llmAssistant", fallbackMethod = "fallbackResponse")
     @CircuitBreaker(name = "llmAssistant", fallbackMethod = "fallbackResponse")
     public CompletableFuture<AssistantResponse> chat(AssistantRequest request) {
-        return CompletableFuture.supplyAsync(() -> executeChat(request));
+        String capturedRole = TenantContext.getRole();
+        String capturedRequestId = TenantContext.getRequestId();
+        return CompletableFuture.supplyAsync(() -> executeChat(request, capturedRole, capturedRequestId));
     }
 
-    private AssistantResponse executeChat(AssistantRequest request) {
+    private AssistantResponse executeChat(AssistantRequest request, String capturedRole, String capturedRequestId) {
         String dairyId = StringUtils.hasText(request.tenantId()) ? request.tenantId().trim() : "default";
         String userId = StringUtils.hasText(request.userId()) ? request.userId().trim() : TenantContext.DEFAULT_USER_ID;
+        String role = StringUtils.hasText(capturedRole) ? capturedRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
+        String requestId = StringUtils.hasText(capturedRequestId) ? capturedRequestId : UUID.randomUUID().toString();
+
+        toolExecutionGuard.checkRateLimit(dairyId, userId);
+        toolExecutionGuard.acquireConcurrencySlot();
 
         AiConversationEntity conversation = conversationService.resolveOrCreate(
                 request.conversationId(),
@@ -73,7 +109,24 @@ public class AssistantService {
                 request.message()
         );
 
-        TenantContext.setContext(dairyId, userId, TenantContext.DEFAULT_ROLE, conversation.getId());
+        ToolExecutionBudget budget = new ToolExecutionBudget(
+                executionProperties.getMaxToolCalls(),
+                executionProperties.getMaxRetryAttempts(),
+                executionProperties.getMaxReasoningRounds()
+        );
+        ToolExecutionContext execContext = new ToolExecutionContext(
+                requestId,
+                conversation.getId(),
+                userId,
+                dairyId,
+                role,
+                Set.of(role),
+                Instant.now().plus(executionProperties.getOverallTimeout()),
+                budget
+        );
+
+        TenantContext.setContext(dairyId, userId, role, conversation.getId());
+        TenantContext.setRequestId(requestId);
         try {
             String summary = StringUtils.hasText(conversation.getSummary())
                     ? conversation.getSummary()
@@ -85,17 +138,76 @@ public class AssistantService {
                     "conversationSummary", summary
             ));
 
-            Object[] authorizedTools = toolRegistry.getToolsForRole(TenantContext.getRole());
+            List<ToolCallback> authorizedCallbacks = toolRegistry.getAuthorizedToolCallbacks(execContext);
+            ToolCallingChatOptions managedOptions = ToolCallingChatOptions.builder()
+                    .toolCallbacks(authorizedCallbacks)
+                    .internalToolExecutionEnabled(false)
+                    .build();
 
-            String answer = chatClient.prompt()
+            List<Message> turnMessages = new ArrayList<>();
+            turnMessages.add(new UserMessage(request.message()));
+
+            ChatResponse response = chatClient.prompt()
                     .system(renderedSystemPrompt)
                     .user(request.message())
                     .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
-                    .tools(authorizedTools)
+                    .options(managedOptions)
                     .call()
-                    .content();
+                    .chatResponse();
 
-            ToolResult lastTool = TenantContext.getLastToolResult();
+            while (response != null && response.hasToolCalls()) {
+                if (!budget.tryAdvanceReasoningRound() || execContext.remainingTime().toMillis() <= 1000L) {
+                    log.warn("Stopping tool-calling loop for requestId={} (rounds={}/{}, remainingMs={})",
+                            requestId, budget.getReasoningRounds(), budget.getMaxReasoningRounds(),
+                            execContext.remainingTime().toMillis());
+                    turnMessages.add(new UserMessage(
+                            "Tool execution limit reached. Synthesize the best answer using only the verified tool results already received."
+                    ));
+                    response = chatClient.prompt()
+                            .system(renderedSystemPrompt)
+                            .messages(turnMessages)
+                            .options(ToolCallingChatOptions.builder()
+                                    .toolCallbacks(List.of())
+                                    .internalToolExecutionEnabled(false)
+                                    .build())
+                            .call()
+                            .chatResponse();
+                    break;
+                }
+
+                AssistantMessage assistantMessage = response.getResult().getOutput();
+                List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+                String pattern = toolCalls.size() > 1
+                        ? "PARALLEL"
+                        : (budget.getReasoningRounds() > 1 ? "SEQUENTIAL_OR_CONDITIONAL" : "SINGLE");
+
+                List<ToolExecutionResult> results = toolExecutionEngine.executeBatch(toolCalls, execContext, pattern);
+                List<ToolResponseMessage.ToolResponse> toolResponses = results.stream()
+                        .map(r -> new ToolResponseMessage.ToolResponse(
+                                r.toolCallId(),
+                                r.toolName(),
+                                r.serializedForModel()
+                        ))
+                        .toList();
+
+                turnMessages.add(assistantMessage);
+                turnMessages.add(new ToolResponseMessage(toolResponses));
+
+                response = chatClient.prompt()
+                        .system(renderedSystemPrompt)
+                        .messages(turnMessages)
+                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
+                        .options(managedOptions)
+                        .call()
+                        .chatResponse();
+            }
+
+            String answer = extractAnswer(response);
+            log.info("assistant_chat_completed requestId={} tenantId={} userId={} rounds={} logicalTools={} physicalAttempts={}",
+                    requestId, dairyId, userId, budget.getReasoningRounds(),
+                    budget.getLogicalToolCalls(), budget.getPhysicalAttempts());
+
+            ToolResult lastTool = execContext.getLastSuccessfulToolResult();
             AssistantResponseType responseType = (lastTool != null && lastTool.success())
                     ? mapResponseType(lastTool.domain())
                     : AssistantResponseType.TEXT;
@@ -125,7 +237,16 @@ public class AssistantService {
             );
         } finally {
             TenantContext.clear();
+            toolExecutionGuard.releaseConcurrencySlot();
         }
+    }
+
+    private String extractAnswer(ChatResponse response) {
+        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+            return "";
+        }
+        String text = response.getResult().getOutput().getText();
+        return text != null ? text : "";
     }
 
     private static AssistantResponseType mapResponseType(String domain) {
@@ -136,7 +257,7 @@ public class AssistantService {
             case "collection" -> AssistantResponseType.COLLECTION_SUMMARY;
             case "farmer" -> AssistantResponseType.FARMER_DETAILS;
             case "feed" -> AssistantResponseType.INVENTORY_SUMMARY;
-            case "expense", "analytics" -> AssistantResponseType.ANALYTICS;
+            case "expense", "analytics", "payment" -> AssistantResponseType.ANALYTICS;
             default -> AssistantResponseType.TEXT;
         };
     }
@@ -145,6 +266,9 @@ public class AssistantService {
     private CompletableFuture<AssistantResponse> fallbackResponse(AssistantRequest request, Throwable throwable) {
         if (throwable instanceof ResourceNotFoundException rnf) {
             return CompletableFuture.failedFuture(rnf);
+        }
+        if (throwable instanceof AiServiceException ase) {
+            return CompletableFuture.failedFuture(ase);
         }
         if (isTimeout(throwable)) {
             log.warn("LLM assistant call timed out: {}", throwable.getMessage());

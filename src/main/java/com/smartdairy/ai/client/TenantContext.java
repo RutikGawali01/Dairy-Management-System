@@ -16,6 +16,7 @@ public final class TenantContext {
     private static final ThreadLocal<String> CURRENT_USER = new ThreadLocal<>();
     private static final ThreadLocal<String> CURRENT_ROLE = new ThreadLocal<>();
     private static final ThreadLocal<String> CURRENT_CONVERSATION = new ThreadLocal<>();
+    private static final ThreadLocal<String> CURRENT_REQUEST_ID = new ThreadLocal<>();
     private static final ThreadLocal<ToolResult> LAST_TOOL_RESULT = new ThreadLocal<>();
 
     private TenantContext() {
@@ -58,6 +59,18 @@ public final class TenantContext {
         return CURRENT_CONVERSATION.get();
     }
 
+    public static void setRequestId(String requestId) {
+        if (StringUtils.hasText(requestId)) {
+            CURRENT_REQUEST_ID.set(requestId.trim());
+        } else {
+            CURRENT_REQUEST_ID.remove();
+        }
+    }
+
+    public static String getRequestId() {
+        return CURRENT_REQUEST_ID.get();
+    }
+
     public static void setLastToolResult(ToolResult result) {
         LAST_TOOL_RESULT.set(result);
     }
@@ -71,6 +84,7 @@ public final class TenantContext {
         CURRENT_USER.remove();
         CURRENT_ROLE.remove();
         CURRENT_CONVERSATION.remove();
+        CURRENT_REQUEST_ID.remove();
         LAST_TOOL_RESULT.remove();
     }
 }
