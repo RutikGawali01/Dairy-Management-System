@@ -2,6 +2,10 @@ package com.smartdairy.ai.service;
 
 import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.config.ModelConfig;
+import com.smartdairy.ai.context.ContextResolver;
+import com.smartdairy.ai.context.ConversationContext;
+import com.smartdairy.ai.context.ConversationContextStore;
+import com.smartdairy.ai.context.TemporalResolver;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.dto.AssistantResponseType;
@@ -10,6 +14,7 @@ import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.execution.ExecutionProperties;
+import com.smartdairy.ai.execution.ResponseAssembler;
 import com.smartdairy.ai.execution.ToolExecutionBudget;
 import com.smartdairy.ai.execution.ToolExecutionContext;
 import com.smartdairy.ai.execution.ToolExecutionEngine;
@@ -49,8 +54,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Orchestrates conversation resolution, Spring AI ChatMemory, and an application-managed
- * multi-tool reasoning loop enforced by {@link ToolExecutionEngine} and {@link ToolExecutionGuard}.
+ * Orchestrates conversation resolution, structured business context resolution,
+ * Spring AI ChatMemory, and an application-managed multi-tool reasoning loop
+ * enforced by {@link ToolExecutionEngine}, {@link ToolExecutionGuard}, and {@link ResponseAssembler}.
  */
 @Service
 public class AssistantService {
@@ -64,7 +70,33 @@ public class AssistantService {
     private final ToolExecutionEngine toolExecutionEngine;
     private final ToolExecutionGuard toolExecutionGuard;
     private final ExecutionProperties executionProperties;
+    private final ConversationContextStore contextStore;
+    private final ContextResolver contextResolver;
+    private final ResponseAssembler responseAssembler;
     private final SystemPromptTemplate systemPromptTemplate;
+
+    public AssistantService(ChatClient chatClient,
+                            ModelConfig modelConfig,
+                            ConversationService conversationService,
+                            ToolRegistry toolRegistry,
+                            SpeechService speechService,
+                            ToolExecutionEngine toolExecutionEngine,
+                            ToolExecutionGuard toolExecutionGuard,
+                            ExecutionProperties executionProperties) {
+        this(
+                chatClient,
+                modelConfig,
+                conversationService,
+                toolRegistry,
+                speechService,
+                toolExecutionEngine,
+                toolExecutionGuard,
+                executionProperties,
+                null,
+                new ContextResolver(new TemporalResolver("Asia/Kolkata")),
+                new ResponseAssembler()
+        );
+    }
 
     @Autowired
     public AssistantService(ChatClient chatClient,
@@ -74,7 +106,10 @@ public class AssistantService {
                             SpeechService speechService,
                             ToolExecutionEngine toolExecutionEngine,
                             ToolExecutionGuard toolExecutionGuard,
-                            ExecutionProperties executionProperties) {
+                            ExecutionProperties executionProperties,
+                            ConversationContextStore contextStore,
+                            ContextResolver contextResolver,
+                            ResponseAssembler responseAssembler) {
         this.chatClient = chatClient;
         this.conversationService = conversationService;
         this.toolRegistry = toolRegistry;
@@ -82,6 +117,9 @@ public class AssistantService {
         this.toolExecutionEngine = toolExecutionEngine;
         this.toolExecutionGuard = toolExecutionGuard;
         this.executionProperties = executionProperties;
+        this.contextStore = contextStore;
+        this.contextResolver = contextResolver != null ? contextResolver : new ContextResolver(new TemporalResolver("Asia/Kolkata"));
+        this.responseAssembler = responseAssembler != null ? responseAssembler : new ResponseAssembler();
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
     }
 
@@ -109,6 +147,29 @@ public class AssistantService {
                 request.message()
         );
 
+        ConversationContext previousContext = contextStore != null
+                ? contextStore.load(conversation, dairyId, userId)
+                : ConversationContext.empty(conversation.getId(), userId, dairyId);
+        ContextResolver.ResolutionResult resolution = contextResolver.resolve(request.message(), previousContext);
+
+        if (resolution.clarificationRequired()) {
+            try {
+                ResponseAssembler.AssembledOutcome clarification = responseAssembler.assemble(null, List.of(), resolution);
+                SpeechResponse speech = generateSpeechIfRequested(request, clarification.message(), dairyId, userId);
+                return AssistantResponse.withMetadata(
+                        clarification.status(),
+                        clarification.message(),
+                        conversation.getId(),
+                        AssistantResponseType.TEXT,
+                        null,
+                        speech,
+                        clarification.metadata()
+                );
+            } finally {
+                toolExecutionGuard.releaseConcurrencySlot();
+            }
+        }
+
         ToolExecutionBudget budget = new ToolExecutionBudget(
                 executionProperties.getMaxToolCalls(),
                 executionProperties.getMaxRetryAttempts(),
@@ -127,15 +188,18 @@ public class AssistantService {
 
         TenantContext.setContext(dairyId, userId, role, conversation.getId());
         TenantContext.setRequestId(requestId);
+        List<ToolExecutionResult> allToolResults = new ArrayList<>();
         try {
             String summary = StringUtils.hasText(conversation.getSummary())
                     ? conversation.getSummary()
                     : "No prior summarized context.";
+            String structuredContextSummary = responseAssembler.formatContextForPrompt(resolution);
 
             String renderedSystemPrompt = systemPromptTemplate.render(Map.of(
                     "tenantId", dairyId,
                     "userId", userId,
-                    "conversationSummary", summary
+                    "conversationSummary", summary,
+                    "structuredContextSummary", structuredContextSummary
             ));
 
             List<ToolCallback> authorizedCallbacks = toolRegistry.getAuthorizedToolCallbacks(execContext);
@@ -163,15 +227,7 @@ public class AssistantService {
                     turnMessages.add(new UserMessage(
                             "Tool execution limit reached. Synthesize the best answer using only the verified tool results already received."
                     ));
-                    response = chatClient.prompt()
-                            .system(renderedSystemPrompt)
-                            .messages(turnMessages)
-                            .options(ToolCallingChatOptions.builder()
-                                    .toolCallbacks(List.of())
-                                    .internalToolExecutionEnabled(false)
-                                    .build())
-                            .call()
-                            .chatResponse();
+                    response = synthesizeSafely(renderedSystemPrompt, turnMessages);
                     break;
                 }
 
@@ -182,6 +238,8 @@ public class AssistantService {
                         : (budget.getReasoningRounds() > 1 ? "SEQUENTIAL_OR_CONDITIONAL" : "SINGLE");
 
                 List<ToolExecutionResult> results = toolExecutionEngine.executeBatch(toolCalls, execContext, pattern);
+                allToolResults.addAll(results);
+
                 List<ToolResponseMessage.ToolResponse> toolResponses = results.stream()
                         .map(r -> new ToolResponseMessage.ToolResponse(
                                 r.toolCallId(),
@@ -193,52 +251,94 @@ public class AssistantService {
                 turnMessages.add(assistantMessage);
                 turnMessages.add(new ToolResponseMessage(toolResponses));
 
-                response = chatClient.prompt()
-                        .system(renderedSystemPrompt)
-                        .messages(turnMessages)
-                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
-                        .options(managedOptions)
-                        .call()
-                        .chatResponse();
+                try {
+                    response = chatClient.prompt()
+                            .system(renderedSystemPrompt)
+                            .messages(turnMessages)
+                            .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
+                            .options(managedOptions)
+                            .call()
+                            .chatResponse();
+                } catch (Exception synthEx) {
+                    if (!allToolResults.isEmpty()) {
+                        log.warn("Model synthesis failed after tools ran for requestId={}: {}",
+                                requestId, synthEx.getMessage());
+                        response = null;
+                        break;
+                    }
+                    throw synthEx;
+                }
             }
 
-            String answer = extractAnswer(response);
-            log.info("assistant_chat_completed requestId={} tenantId={} userId={} rounds={} logicalTools={} physicalAttempts={}",
-                    requestId, dairyId, userId, budget.getReasoningRounds(),
+            String rawAnswer = extractAnswer(response);
+            ResponseAssembler.AssembledOutcome assembled = responseAssembler.assemble(rawAnswer, allToolResults, resolution);
+
+            log.info("assistant_chat_completed requestId={} tenantId={} userId={} status={} rounds={} logicalTools={} physicalAttempts={}",
+                    requestId, dairyId, userId, assembled.status(), budget.getReasoningRounds(),
                     budget.getLogicalToolCalls(), budget.getPhysicalAttempts());
 
             ToolResult lastTool = execContext.getLastSuccessfulToolResult();
+            if (contextStore != null) {
+                contextStore.saveValidatedContext(conversation.getId(), dairyId, userId, resolution.context(), lastTool);
+            }
+
             AssistantResponseType responseType = (lastTool != null && lastTool.success())
                     ? mapResponseType(lastTool.domain())
                     : AssistantResponseType.TEXT;
             var responseData = (lastTool != null && lastTool.success()) ? lastTool.data() : null;
+            SpeechResponse speech = generateSpeechIfRequested(request, assembled.message(), dairyId, userId);
 
-            SpeechResponse speech = null;
-            VoiceOutputMode mode = request.voiceOutputMode() != null
-                    ? request.voiceOutputMode()
-                    : VoiceOutputMode.TEXT_ONLY;
-            if (mode == VoiceOutputMode.VOICE_ONLY || mode == VoiceOutputMode.TEXT_AND_VOICE) {
-                speech = speechService.tryGenerateForAssistant(
-                        answer,
-                        request.language(),
-                        request.voice(),
-                        dairyId,
-                        userId,
-                        request.message()
-                );
-            }
-
-            return AssistantResponse.completed(
-                    answer,
+            return AssistantResponse.withMetadata(
+                    assembled.status(),
+                    assembled.message(),
                     conversation.getId(),
                     responseType,
                     responseData,
-                    speech
+                    speech,
+                    assembled.metadata()
             );
         } finally {
             TenantContext.clear();
             toolExecutionGuard.releaseConcurrencySlot();
         }
+    }
+
+    private ChatResponse synthesizeSafely(String renderedSystemPrompt, List<Message> turnMessages) {
+        try {
+            return chatClient.prompt()
+                    .system(renderedSystemPrompt)
+                    .messages(turnMessages)
+                    .options(ToolCallingChatOptions.builder()
+                            .toolCallbacks(List.of())
+                            .internalToolExecutionEnabled(false)
+                            .build())
+                    .call()
+                    .chatResponse();
+        } catch (Exception ex) {
+            log.warn("Fallback synthesis call failed, returning deterministic summary: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private SpeechResponse generateSpeechIfRequested(
+            AssistantRequest request,
+            String answer,
+            String dairyId,
+            String userId) {
+        VoiceOutputMode mode = request.voiceOutputMode() != null
+                ? request.voiceOutputMode()
+                : VoiceOutputMode.TEXT_ONLY;
+        if (mode == VoiceOutputMode.VOICE_ONLY || mode == VoiceOutputMode.TEXT_AND_VOICE) {
+            return speechService.tryGenerateForAssistant(
+                    answer,
+                    request.language(),
+                    request.voice(),
+                    dairyId,
+                    userId,
+                    request.message()
+            );
+        }
+        return null;
     }
 
     private String extractAnswer(ChatResponse response) {

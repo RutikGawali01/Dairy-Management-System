@@ -7,6 +7,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -35,6 +36,13 @@ public class AiConversationEntity {
 
     @Column(columnDefinition = "TEXT")
     private String summary;
+
+    @Column(name = "context_json", columnDefinition = "TEXT")
+    private String contextJson;
+
+    @Version
+    @Column(name = "version")
+    private Long version;
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
@@ -98,6 +106,22 @@ public class AiConversationEntity {
 
     public void setSummary(String summary) {
         this.summary = summary;
+    }
+
+    public String getContextJson() {
+        return contextJson;
+    }
+
+    public void setContextJson(String contextJson) {
+        this.contextJson = contextJson;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 
     public Instant getExpiresAt() {

@@ -24,6 +24,7 @@ public final class ToolExecutionContext {
     private final Instant deadline;
     private final ToolExecutionBudget budget;
     private final ConcurrentHashMap<String, ToolExecutionResult> duplicateCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ToolStatus> failedTools = new ConcurrentHashMap<>();
     private final AtomicReference<ToolResult> lastSuccessfulToolResult = new AtomicReference<>();
 
     public ToolExecutionContext(
@@ -104,6 +105,16 @@ public final class ToolExecutionContext {
 
     public ToolResult getLastSuccessfulToolResult() {
         return lastSuccessfulToolResult.get();
+    }
+
+    public void recordToolFailure(String toolName, ToolStatus status) {
+        if (toolName != null && status != null) {
+            failedTools.put(toolName, status);
+        }
+    }
+
+    public boolean hasToolFailed(String toolName) {
+        return toolName != null && failedTools.containsKey(toolName);
     }
 }
 

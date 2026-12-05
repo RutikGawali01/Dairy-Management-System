@@ -15,8 +15,10 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
@@ -25,13 +27,18 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Centralized tool execution engine enforcing authorization, atomic budgets,
- * bounded parallel execution, timeouts, transient retries, duplicate-call prevention,
- * result size protection, and structured observability.
+ * bounded parallel execution, dependency-aware failure propagation, timeouts,
+ * transient retries, duplicate-call prevention, result size protection, and observability.
  */
 @Service
 public class ToolExecutionEngine {
 
     private static final Logger log = LoggerFactory.getLogger(ToolExecutionEngine.class);
+
+    private static final Map<String, String> TOOL_PREREQUISITES = Map.of(
+            "getFarmerLedger", "searchFarmers",
+            "getFarmerHistory", "searchFarmers"
+    );
 
     private final ToolRegistry toolRegistry;
     private final ToolExecutionGuard guard;
@@ -89,16 +96,22 @@ public class ToolExecutionEngine {
                 results.add(future.get(perBatchTimeoutMs, TimeUnit.MILLISECONDS));
             } catch (TimeoutException ex) {
                 future.cancel(true);
-                results.add(buildErrorResult(call, "unknown", "TIMEOUT",
-                        "Tool execution timed out after " + perBatchTimeoutMs + " ms", 1, perBatchTimeoutMs));
+                ToolExecutionResult timeoutRes = buildErrorResult(call, "unknown", ToolStatus.TIMEOUT,
+                        "TIMEOUT", "Tool execution timed out after " + perBatchTimeoutMs + " ms", true, 1, perBatchTimeoutMs);
+                context.recordToolFailure(timeoutRes.toolName(), ToolStatus.TIMEOUT);
+                results.add(timeoutRes);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 future.cancel(true);
-                results.add(buildErrorResult(call, "unknown", "CANCELLED",
-                        "Tool execution was interrupted", 1, 0L));
+                ToolExecutionResult cancelRes = buildErrorResult(call, "unknown", ToolStatus.CANCELLED,
+                        "CANCELLED", "Tool execution was interrupted", false, 1, 0L);
+                context.recordToolFailure(cancelRes.toolName(), ToolStatus.CANCELLED);
+                results.add(cancelRes);
             } catch (Exception ex) {
-                results.add(buildErrorResult(call, "unknown", "EXECUTION_ERROR",
-                        "Tool execution failed: " + ex.getMessage(), 1, 0L));
+                ToolExecutionResult errRes = buildErrorResult(call, "unknown", ToolStatus.INTERNAL_ERROR,
+                        "EXECUTION_ERROR", "Tool execution failed: " + ex.getMessage(), false, 1, 0L);
+                context.recordToolFailure(errRes.toolName(), ToolStatus.INTERNAL_ERROR);
+                results.add(errRes);
             }
         }
         return results;
@@ -113,8 +126,16 @@ public class ToolExecutionEngine {
 
         if (context.isExpired()) {
             return recordAndReturn(context, pattern, buildErrorResult(
-                    toolCall, "unknown", "DEADLINE_EXCEEDED",
-                    "Overall assistant request deadline exceeded", 0, elapsedMs(startNs)));
+                    toolCall, "unknown", ToolStatus.TIMEOUT, "DEADLINE_EXCEEDED",
+                    "Overall assistant request deadline exceeded", true, 0, elapsedMs(startNs)));
+        }
+
+        String prerequisite = TOOL_PREREQUISITES.get(toolName);
+        if (prerequisite != null && context.hasToolFailed(prerequisite)) {
+            return recordAndReturn(context, pattern, buildErrorResult(
+                    toolCall, "farmer", ToolStatus.DEPENDENCY_FAILED, "DEPENDENCY_FAILED",
+                    "Skipped '" + toolName + "' because prerequisite '" + prerequisite + "' failed.",
+                    false, 0, elapsedMs(startNs)));
         }
 
         String normalizedArgs;
@@ -122,14 +143,15 @@ public class ToolExecutionEngine {
             normalizedArgs = guard.normalizeArguments(toolCall != null ? toolCall.arguments() : "{}");
         } catch (IllegalArgumentException ex) {
             return recordAndReturn(context, pattern, buildErrorResult(
-                    toolCall, "unknown", "VALIDATION_ERROR", ex.getMessage(), 0, elapsedMs(startNs)));
+                    toolCall, "unknown", ToolStatus.VALIDATION_FAILED, "VALIDATION_ERROR",
+                    ex.getMessage(), false, 0, elapsedMs(startNs)));
         }
 
         Optional<ToolDefinition> registered = toolRegistry.findTool(toolName);
         if (registered.isEmpty()) {
             return recordAndReturn(context, pattern, buildErrorResult(
-                    toolCall, "unknown", "UNKNOWN_TOOL",
-                    "Tool '" + toolName + "' is not registered or not permitted", 0, elapsedMs(startNs)));
+                    toolCall, "unknown", ToolStatus.VALIDATION_FAILED, "UNKNOWN_TOOL",
+                    "Tool '" + toolName + "' is not registered or not permitted", false, 0, elapsedMs(startNs)));
         }
 
         ToolDefinition definition = registered.get();
@@ -138,8 +160,9 @@ public class ToolExecutionEngine {
         Optional<ToolDefinition> authorized = toolRegistry.findAuthorizedTool(toolName, context);
         if (authorized.isEmpty()) {
             return recordAndReturn(context, pattern, buildErrorResult(
-                    toolCall, domain, "UNAUTHORIZED",
-                    "Role '" + context.getRole() + "' is not authorized for tool '" + toolName + "'", 0, elapsedMs(startNs)));
+                    toolCall, domain, ToolStatus.PERMISSION_DENIED, "UNAUTHORIZED",
+                    "Role '" + context.getRole() + "' is not authorized for tool '" + toolName + "'",
+                    false, 0, elapsedMs(startNs)));
         }
 
         String fingerprint = guard.fingerprint(toolName, normalizedArgs, context.getTenantId());
@@ -150,12 +173,16 @@ public class ToolExecutionEngine {
                     toolName,
                     domain,
                     true,
+                    cached.status(),
                     cached.payload(),
                     cached.serializedForModel(),
                     cached.truncated(),
+                    cached.recordCount(),
                     true,
+                    false,
                     0,
                     elapsedMs(startNs),
+                    cached.retrievedAt(),
                     null,
                     null
             );
@@ -164,9 +191,9 @@ public class ToolExecutionEngine {
 
         if (!context.getBudget().tryReserveLogicalCall()) {
             return recordAndReturn(context, pattern, buildErrorResult(
-                    toolCall, domain, "BUDGET_EXCEEDED",
+                    toolCall, domain, ToolStatus.EXECUTION_LIMIT_REACHED, "BUDGET_EXCEEDED",
                     "Maximum tool-call budget (" + context.getBudget().getMaxLogicalToolCalls() + ") reached for this request",
-                    0, elapsedMs(startNs)));
+                    false, 0, elapsedMs(startNs)));
         }
 
         int maxAttempts = definition.metadata().retryEligible() ? 1 + properties.getMaxRetryAttempts() : 1;
@@ -194,17 +221,24 @@ public class ToolExecutionEngine {
                     context.recordLastSuccessfulToolResult(lastResult);
                     ToolExecutionGuard.NormalizedOutput normalized = guard.normalizeOutput(
                             toolName, lastResult, definition.metadata().maxResultSize());
+                    ToolStatus status = normalized.truncated()
+                            ? ToolStatus.INCOMPLETE_DATA
+                            : (normalized.recordCount() == 0 ? ToolStatus.NO_RECORDS : ToolStatus.SUCCESS);
                     ToolExecutionResult success = new ToolExecutionResult(
                             toolCall.id(),
                             toolName,
                             domain,
                             true,
+                            status,
                             lastResult,
                             normalized.json(),
                             normalized.truncated(),
+                            normalized.recordCount(),
+                            false,
                             false,
                             attempts,
                             elapsedMs(startNs),
+                            Instant.now(),
                             null,
                             null
                     );
@@ -230,8 +264,11 @@ public class ToolExecutionEngine {
             }
         }
 
+        ToolStatus errorStatus = mapCategoryToStatus(lastErrorCategory);
+        context.recordToolFailure(toolName, errorStatus);
         return recordAndReturn(context, pattern, buildErrorResult(
-                toolCall, domain, lastErrorCategory, lastErrorMessage, attempts, elapsedMs(startNs)));
+                toolCall, domain, errorStatus, lastErrorCategory, lastErrorMessage,
+                isTransientCategory(lastErrorCategory), attempts, elapsedMs(startNs)));
     }
 
     private ToolResult invokeWithContext(ToolDefinition definition, String normalizedArgs, ToolExecutionContext context)
@@ -257,8 +294,10 @@ public class ToolExecutionEngine {
     private ToolExecutionResult buildErrorResult(
             AssistantMessage.ToolCall call,
             String domain,
+            ToolStatus status,
             String category,
             String message,
+            boolean retryable,
             int attempts,
             long durationMs) {
         String toolName = call != null && call.name() != null ? call.name() : "unknown";
@@ -270,12 +309,16 @@ public class ToolExecutionEngine {
                 toolName,
                 domain,
                 false,
+                status,
                 payload,
                 normalized.json(),
                 normalized.truncated(),
+                0,
                 false,
+                retryable,
                 attempts,
                 durationMs,
+                Instant.now(),
                 category,
                 message
         );
@@ -285,12 +328,13 @@ public class ToolExecutionEngine {
             ToolExecutionContext context,
             String pattern,
             ToolExecutionResult result) {
-        log.info("tool_execution requestId={} tenantId={} userId={} tool={} pattern={} success={} fromCache={} attempts={} durationMs={} errorCategory={}",
+        log.info("tool_execution requestId={} tenantId={} userId={} tool={} pattern={} status={} success={} fromCache={} attempts={} durationMs={} errorCategory={}",
                 context.getRequestId(),
                 context.getTenantId(),
                 context.getUserId(),
                 result.toolName(),
                 pattern,
+                result.status(),
                 result.success(),
                 result.fromCache(),
                 result.attempts(),
@@ -300,7 +344,7 @@ public class ToolExecutionEngine {
         if (meterRegistry != null) {
             meterRegistry.counter("smartdairy.ai.tool.executions",
                     "tool", result.toolName(),
-                    "status", result.success() ? "success" : "error",
+                    "status", result.status().name(),
                     "pattern", pattern != null ? pattern : "UNKNOWN")
                     .increment();
             meterRegistry.timer("smartdairy.ai.tool.duration",
@@ -308,6 +352,18 @@ public class ToolExecutionEngine {
                     .record(result.durationMs(), TimeUnit.MILLISECONDS);
         }
         return result;
+    }
+
+    private ToolStatus mapCategoryToStatus(String category) {
+        return switch (category) {
+            case "TIMEOUT", "DEADLINE_EXCEEDED" -> ToolStatus.TIMEOUT;
+            case "UNAUTHORIZED" -> ToolStatus.PERMISSION_DENIED;
+            case "VALIDATION_ERROR", "UNKNOWN_TOOL" -> ToolStatus.VALIDATION_FAILED;
+            case "BUDGET_EXCEEDED" -> ToolStatus.EXECUTION_LIMIT_REACHED;
+            case "DEPENDENCY_FAILED" -> ToolStatus.DEPENDENCY_FAILED;
+            case "TRANSIENT_BACKEND_ERROR" -> ToolStatus.BACKEND_UNAVAILABLE;
+            default -> ToolStatus.INTERNAL_ERROR;
+        };
     }
 
     private String classifyError(String message) {
@@ -350,4 +406,3 @@ public class ToolExecutionEngine {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
     }
 }
-
