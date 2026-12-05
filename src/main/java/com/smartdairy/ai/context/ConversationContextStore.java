@@ -45,8 +45,13 @@ public class ConversationContextStore {
             );
         }
 
+        long entityVersion = conversation.getVersion() != null ? conversation.getVersion() : 0L;
         if (!StringUtils.hasText(conversation.getContextJson())) {
-            return ConversationContext.empty(conversation.getId(), userId, dairyId);
+            return new ConversationContext(
+                    conversation.getId(), userId, dairyId,
+                    null, null, null, null, null, null, null,
+                    Map.of(), entityVersion, Instant.now()
+            );
         }
 
         try {
@@ -54,7 +59,21 @@ public class ConversationContextStore {
             if (!dairyId.equals(parsed.dairyId()) || !userId.equals(parsed.authenticatedUserId())) {
                 return ConversationContext.empty(conversation.getId(), userId, dairyId);
             }
-            return parsed;
+            return new ConversationContext(
+                    parsed.conversationId(),
+                    parsed.authenticatedUserId(),
+                    parsed.dairyId(),
+                    parsed.farmerReference(),
+                    parsed.selectedPeriod(),
+                    parsed.milkType(),
+                    parsed.shift(),
+                    parsed.previousIntent(),
+                    parsed.requestedMetric(),
+                    parsed.metricTemporalSemantics(),
+                    parsed.relevantFilters(),
+                    entityVersion,
+                    parsed.updatedAt()
+            );
         } catch (Exception ex) {
             log.warn("Failed to deserialize conversation context for {}: {}", conversation.getId(), ex.getMessage());
             return ConversationContext.empty(conversation.getId(), userId, dairyId);

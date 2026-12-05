@@ -179,6 +179,49 @@ public class ResponseAssembler {
     }
 
     private String summarizeNode(JsonNode data) {
+        if (data.has("farmers") && data.get("farmers").isArray()) {
+            JsonNode farmers = data.get("farmers");
+            int matching = data.has("datasetSummary") && data.get("datasetSummary").has("matchingFarmers")
+                    ? data.get("datasetSummary").get("matchingFarmers").asInt(farmers.size())
+                    : farmers.size();
+            if (matching == 0 || farmers.isEmpty()) {
+                return "0 matching farmers found";
+            }
+            List<String> lines = new ArrayList<>();
+            int limit = Math.min(5, farmers.size());
+            for (int i = 0; i < limit; i++) {
+                JsonNode f = farmers.get(i);
+                lines.add("Farmer " + f.path("farmerCode").asText() + " (" + f.path("farmerName").asText() + ")"
+                        + ": milk=" + f.path("milkQuantity").asText("0") + " L"
+                        + ", feedDue=₹" + f.path("feedOutstanding").asText("0.00")
+                        + ", advanceDue=₹" + f.path("advanceOutstanding").asText("0.00")
+                        + ", pendingPay=₹" + f.path("pendingPayment").asText("0.00"));
+            }
+            return matching + " matching farmer(s): " + String.join("; ", lines);
+        }
+        if (data.has("milkCollection") && data.has("currentBalances")) {
+            JsonNode mc = data.get("milkCollection");
+            JsonNode cb = data.get("currentBalances");
+            return "milk=" + mc.path("totalLitres").asText("0") + " L (₹" + mc.path("totalProcurementAmount").asText("0")
+                    + "), pendingPayments=₹" + cb.path("pendingFarmerPayments").asText("0")
+                    + ", feedDue=₹" + cb.path("feedOutstanding").asText("0")
+                    + ", advanceDue=₹" + cb.path("advanceOutstanding").asText("0");
+        }
+        if (data.has("comparisons")) {
+            JsonNode ml = data.get("comparisons").path("milkLitres");
+            return "milkLitres current=" + ml.path("current").asText("0")
+                    + ", previous=" + ml.path("previous").asText("0")
+                    + ", delta=" + ml.path("delta").asText("0");
+        }
+        if (data.has("farmer") && data.has("currentBalances")) {
+            JsonNode f = data.get("farmer");
+            JsonNode pay = data.get("currentBalances").path("payableByDairy");
+            JsonNode rec = data.get("currentBalances").path("receivableFromFarmer");
+            return "Farmer " + f.path("farmerCode").asText() + " (" + f.path("farmerName").asText() + ")"
+                    + ": pendingPay=₹" + pay.path("pendingPaymentGross").asText("0")
+                    + ", feedDue=₹" + rec.path("feedOutstanding").asText("0")
+                    + ", advanceDue=₹" + rec.path("advanceOutstanding").asText("0");
+        }
         if (data.has("totalLitres")) {
             return "totalLitres=" + data.get("totalLitres").asText();
         }

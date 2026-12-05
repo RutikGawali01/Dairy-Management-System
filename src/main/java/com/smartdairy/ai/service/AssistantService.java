@@ -255,7 +255,6 @@ public class AssistantService {
                     response = chatClient.prompt()
                             .system(renderedSystemPrompt)
                             .messages(turnMessages)
-                            .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
                             .options(managedOptions)
                             .call()
                             .chatResponse();
