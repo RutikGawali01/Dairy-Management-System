@@ -80,6 +80,7 @@ public class ConversationService {
         AiConversationEntity conversation = requireOwnedConversation(id, dairyId, userId);
         List<AiMessageEntity> messages = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversation.getId());
         List<ConversationDetailDto.MessageDto> messageDtos = messages.stream()
+                .filter(m -> StringUtils.hasText(m.getContent()))
                 .map(m -> new ConversationDetailDto.MessageDto(m.getId(), m.getRole(), m.getContent(), m.getCreatedAt()))
                 .toList();
 

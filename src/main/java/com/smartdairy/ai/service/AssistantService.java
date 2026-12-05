@@ -73,6 +73,7 @@ public class AssistantService {
     private final ConversationContextStore contextStore;
     private final ContextResolver contextResolver;
     private final ResponseAssembler responseAssembler;
+    private final ChatMemory chatMemory;
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
@@ -94,7 +95,8 @@ public class AssistantService {
                 executionProperties,
                 null,
                 new ContextResolver(new TemporalResolver("Asia/Kolkata")),
-                new ResponseAssembler()
+                new ResponseAssembler(),
+                null
         );
     }
 
@@ -109,7 +111,8 @@ public class AssistantService {
                             ExecutionProperties executionProperties,
                             ConversationContextStore contextStore,
                             ContextResolver contextResolver,
-                            ResponseAssembler responseAssembler) {
+                            ResponseAssembler responseAssembler,
+                            @Autowired(required = false) ChatMemory chatMemory) {
         this.chatClient = chatClient;
         this.conversationService = conversationService;
         this.toolRegistry = toolRegistry;
@@ -120,7 +123,26 @@ public class AssistantService {
         this.contextStore = contextStore;
         this.contextResolver = contextResolver != null ? contextResolver : new ContextResolver(new TemporalResolver("Asia/Kolkata"));
         this.responseAssembler = responseAssembler != null ? responseAssembler : new ResponseAssembler();
+        this.chatMemory = chatMemory;
         this.systemPromptTemplate = new SystemPromptTemplate(modelConfig.getDairyAssistantPromptResource());
+    }
+
+    public AssistantService(ChatClient chatClient,
+                            ModelConfig modelConfig,
+                            ConversationService conversationService,
+                            ToolRegistry toolRegistry,
+                            SpeechService speechService,
+                            ToolExecutionEngine toolExecutionEngine,
+                            ToolExecutionGuard toolExecutionGuard,
+                            ExecutionProperties executionProperties,
+                            ConversationContextStore contextStore,
+                            ContextResolver contextResolver,
+                            ResponseAssembler responseAssembler) {
+        this(
+                chatClient, modelConfig, conversationService, toolRegistry, speechService,
+                toolExecutionEngine, toolExecutionGuard, executionProperties,
+                contextStore, contextResolver, responseAssembler, null
+        );
     }
 
     @TimeLimiter(name = "llmAssistant", fallbackMethod = "fallbackResponse")
@@ -208,13 +230,18 @@ public class AssistantService {
                     .internalToolExecutionEnabled(false)
                     .build();
 
-            List<Message> turnMessages = new ArrayList<>();
+            List<Message> history = chatMemory != null ? chatMemory.get(conversation.getId()) : List.of();
+            List<Message> turnMessages = new ArrayList<>(history);
             turnMessages.add(new UserMessage(request.message()));
 
-            ChatResponse response = chatClient.prompt()
-                    .system(renderedSystemPrompt)
-                    .user(request.message())
-                    .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversation.getId()))
+            var initialPrompt = chatClient.prompt()
+                    .system(renderedSystemPrompt);
+            if (history.isEmpty()) {
+                initialPrompt = initialPrompt.user(request.message());
+            } else {
+                initialPrompt = initialPrompt.messages(turnMessages);
+            }
+            ChatResponse response = initialPrompt
                     .options(managedOptions)
                     .call()
                     .chatResponse();
@@ -279,6 +306,12 @@ public class AssistantService {
             ToolResult lastTool = execContext.getLastSuccessfulToolResult();
             if (contextStore != null) {
                 contextStore.saveValidatedContext(conversation.getId(), dairyId, userId, resolution.context(), lastTool);
+            }
+            if (chatMemory != null && StringUtils.hasText(assembled.message())) {
+                chatMemory.add(conversation.getId(), List.of(
+                        new UserMessage(request.message()),
+                        new AssistantMessage(assembled.message())
+                ));
             }
 
             AssistantResponseType responseType = (lastTool != null && lastTool.success())
