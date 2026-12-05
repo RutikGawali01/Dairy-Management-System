@@ -88,3 +88,4 @@ The Smart Dairy AI Agent focuses on four high-value **Read-Only Intelligence** a
 
 - **Keep Write Operations in Traditional Forms:** Direct UI forms deliver the **speed, low latency, and deterministic accuracy** required during busy daily milk collection.
 - **Use AI Strictly for Read-Only Operations:** Focusing the AI agent on instant reporting, cross-record analysis, and multilingual voice/text Q&A (English, Hindi, Marathi) delivers maximum business value with zero risk of corrupting dairy financial or collection records.
+
