@@ -14,6 +14,7 @@ import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.execution.ExecutionProperties;
+import com.smartdairy.ai.execution.RequestLatencyTracker;
 import com.smartdairy.ai.execution.ResponseAssembler;
 import com.smartdairy.ai.execution.ToolExecutionBudget;
 import com.smartdairy.ai.execution.ToolExecutionContext;
@@ -29,6 +30,7 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -44,8 +46,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -158,6 +162,8 @@ public class AssistantService {
         String userId = StringUtils.hasText(request.userId()) ? request.userId().trim() : TenantContext.DEFAULT_USER_ID;
         String role = StringUtils.hasText(capturedRole) ? capturedRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
         String requestId = StringUtils.hasText(capturedRequestId) ? capturedRequestId : UUID.randomUUID().toString();
+        RequestLatencyTracker latency = new RequestLatencyTracker(requestId);
+        MDC.put("requestId", requestId);
 
         toolExecutionGuard.checkRateLimit(dairyId, userId);
         toolExecutionGuard.acquireConcurrencySlot();
@@ -177,7 +183,8 @@ public class AssistantService {
         if (resolution.clarificationRequired()) {
             try {
                 ResponseAssembler.AssembledOutcome clarification = responseAssembler.assemble(null, List.of(), resolution);
-                SpeechResponse speech = generateSpeechIfRequested(request, clarification.message(), dairyId, userId);
+                SpeechResponse speech = generateSpeechIfRequested(request, clarification.message(), dairyId, userId, latency);
+                logLatencyBreakdown(requestId, latency, clarification.message());
                 return AssistantResponse.withMetadata(
                         clarification.status(),
                         clarification.message(),
@@ -188,6 +195,7 @@ public class AssistantService {
                         clarification.metadata()
                 );
             } finally {
+                MDC.remove("requestId");
                 toolExecutionGuard.releaseConcurrencySlot();
             }
         }
@@ -241,10 +249,12 @@ public class AssistantService {
             } else {
                 initialPrompt = initialPrompt.messages(turnMessages);
             }
+            long initialLlmStartNs = System.nanoTime();
             ChatResponse response = initialPrompt
                     .options(managedOptions)
                     .call()
                     .chatResponse();
+            recordLlmLatency(latency, response, initialLlmStartNs, true);
 
             while (response != null && response.hasToolCalls()) {
                 if (!budget.tryAdvanceReasoningRound() || execContext.remainingTime().toMillis() <= 1000L) {
@@ -254,7 +264,9 @@ public class AssistantService {
                     turnMessages.add(new UserMessage(
                             "Tool execution limit reached. Synthesize the best answer using only the verified tool results already received."
                     ));
+                    long fallbackStartNs = System.nanoTime();
                     response = synthesizeSafely(renderedSystemPrompt, turnMessages);
+                    recordLlmLatency(latency, response, fallbackStartNs, false);
                     break;
                 }
 
@@ -264,7 +276,10 @@ public class AssistantService {
                         ? "PARALLEL"
                         : (budget.getReasoningRounds() > 1 ? "SEQUENTIAL_OR_CONDITIONAL" : "SINGLE");
 
+                long batchStartNs = System.nanoTime();
                 List<ToolExecutionResult> results = toolExecutionEngine.executeBatch(toolCalls, execContext, pattern);
+                long batchWallMs = (System.nanoTime() - batchStartNs) / 1_000_000L;
+                latency.recordToolBatch(pattern, batchWallMs, results);
                 allToolResults.addAll(results);
 
                 List<ToolResponseMessage.ToolResponse> toolResponses = results.stream()
@@ -279,12 +294,14 @@ public class AssistantService {
                 turnMessages.add(new ToolResponseMessage(toolResponses));
 
                 try {
+                    long synthStartNs = System.nanoTime();
                     response = chatClient.prompt()
                             .system(renderedSystemPrompt)
                             .messages(turnMessages)
                             .options(managedOptions)
                             .call()
                             .chatResponse();
+                    recordLlmLatency(latency, response, synthStartNs, false);
                 } catch (Exception synthEx) {
                     if (!allToolResults.isEmpty()) {
                         log.warn("Model synthesis failed after tools ran for requestId={}: {}",
@@ -318,7 +335,8 @@ public class AssistantService {
                     ? mapResponseType(lastTool.domain())
                     : AssistantResponseType.TEXT;
             var responseData = (lastTool != null && lastTool.success()) ? lastTool.data() : null;
-            SpeechResponse speech = generateSpeechIfRequested(request, assembled.message(), dairyId, userId);
+            SpeechResponse speech = generateSpeechIfRequested(request, assembled.message(), dairyId, userId, latency);
+            logLatencyBreakdown(requestId, latency, assembled.message());
 
             return AssistantResponse.withMetadata(
                     assembled.status(),
@@ -330,6 +348,7 @@ public class AssistantService {
                     assembled.metadata()
             );
         } finally {
+            MDC.remove("requestId");
             TenantContext.clear();
             toolExecutionGuard.releaseConcurrencySlot();
         }
@@ -356,12 +375,14 @@ public class AssistantService {
             AssistantRequest request,
             String answer,
             String dairyId,
-            String userId) {
+            String userId,
+            RequestLatencyTracker latency) {
         VoiceOutputMode mode = request.voiceOutputMode() != null
                 ? request.voiceOutputMode()
                 : VoiceOutputMode.TEXT_ONLY;
         if (mode == VoiceOutputMode.VOICE_ONLY || mode == VoiceOutputMode.TEXT_AND_VOICE) {
-            return speechService.tryGenerateForAssistant(
+            long ttsStartNs = System.nanoTime();
+            SpeechResponse speech = speechService.tryGenerateForAssistant(
                     answer,
                     request.language(),
                     request.voice(),
@@ -369,8 +390,38 @@ public class AssistantService {
                     userId,
                     request.message()
             );
+            latency.setTtsMs((System.nanoTime() - ttsStartNs) / 1_000_000L);
+            return speech;
         }
         return null;
+    }
+
+    private void recordLlmLatency(
+            RequestLatencyTracker latency,
+            ChatResponse response,
+            long startNs,
+            boolean isInitial) {
+        long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
+        long inTokens = 0L;
+        long outTokens = 0L;
+        if (response != null && response.getMetadata() != null && response.getMetadata().getUsage() != null) {
+            var usage = response.getMetadata().getUsage();
+            if (usage.getPromptTokens() != null) {
+                inTokens = usage.getPromptTokens().longValue();
+            }
+            if (usage.getCompletionTokens() != null) {
+                outTokens = usage.getCompletionTokens().longValue();
+            }
+        }
+        latency.recordLlmCall(durationMs, isInitial, inTokens, outTokens);
+    }
+
+    private void logLatencyBreakdown(
+            String requestId,
+            RequestLatencyTracker latency,
+            String message) {
+        int payloadBytes = message != null ? message.getBytes(StandardCharsets.UTF_8).length : 0;
+        log.info("assistant_latency_breakdown requestId={} timing={}", requestId, latency.toMetadataMap(payloadBytes));
     }
 
     private String extractAnswer(ChatResponse response) {

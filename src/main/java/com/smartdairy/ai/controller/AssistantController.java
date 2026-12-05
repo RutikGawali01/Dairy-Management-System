@@ -62,6 +62,8 @@ public class AssistantController {
     public CompletableFuture<ResponseEntity<VoiceAssistantResponse>> voice(
             @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
             @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestHeader(value = "X-USER-ROLE", required = false) String headerRole,
+            @RequestHeader(value = "X-Request-ID", required = false) String requestId,
             @RequestPart("audio") MultipartFile audio,
             @RequestParam(value = "language", required = false) String language,
             @RequestParam(value = "conversationId", required = false) String conversationId,
@@ -70,9 +72,19 @@ public class AssistantController {
             @RequestParam(value = "confirmed", defaultValue = "false") boolean confirmed) {
         String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
         String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
-        return voiceAssistantService
-                .processVoice(audio, language, dairyId, userId, conversationId, confirmed)
-                .thenApply(ResponseEntity::ok);
+        String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
+        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        TenantContext.setContext(dairyId, userId, resolvedRole, conversationId);
+        TenantContext.setRequestId(resolvedRequestId);
+        try {
+            return voiceAssistantService
+                    .processVoice(audio, language, dairyId, userId, conversationId, confirmed)
+                    .thenApply(resp -> ResponseEntity.ok()
+                            .header("X-Request-ID", resolvedRequestId)
+                            .body(resp));
+        } finally {
+            TenantContext.clear();
+        }
     }
 
     @PostMapping("/speech")

@@ -1,11 +1,14 @@
 package com.smartdairy.ai.voice;
 
+import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.voice.dto.TranscriptionResult;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
 import com.smartdairy.ai.voice.dto.VoiceOutputMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -19,6 +22,8 @@ import java.util.concurrent.CompletableFuture;
  */
 @Service
 public class VoiceAssistantService {
+
+    private static final Logger log = LoggerFactory.getLogger(VoiceAssistantService.class);
 
     private final AudioValidationService audioValidationService;
     private final SpeechToTextClient speechToTextClient;
@@ -47,15 +52,19 @@ public class VoiceAssistantService {
             String conversationId,
             boolean confirmed) {
 
+        long voiceStartNs = System.nanoTime();
+        String requestId = TenantContext.getRequestId();
         byte[] audioBytes = audioValidationService.validateAndRead(audioFile);
         String filename = audioValidationService.resolveSafeFilename(audioFile);
 
+        long sttStartNs = System.nanoTime();
         TranscriptionResult transcription = speechToTextClient.transcribe(
                 audioBytes,
                 filename,
                 audioFile.getContentType(),
                 languageHint
         );
+        long sttMs = (System.nanoTime() - sttStartNs) / 1_000_000L;
 
         TranscriptProcessor.ProcessedTranscript processed =
                 transcriptProcessor.process(transcription.text(), dairyId);
@@ -108,17 +117,22 @@ public class VoiceAssistantService {
         );
 
         return assistantService.chat(chatRequest)
-                .thenApply((AssistantResponse resp) -> new VoiceAssistantResponse(
-                        processed.originalTranscript(),
-                        processed.normalizedInterpretation(),
-                        transcription.language(),
-                        transcription.confidence(),
-                        false,
-                        false,
-                        resp.status(),
-                        processed.validatedValues(),
-                        resp
-                ));
+                .thenApply((AssistantResponse resp) -> {
+                    long totalVoiceMs = (System.nanoTime() - voiceStartNs) / 1_000_000L;
+                    log.info("voice_assistant_latency_breakdown requestId={} tenantId={} sttMs={} totalVoiceAssistantMs={}",
+                            requestId, dairyId, sttMs, totalVoiceMs);
+                    return new VoiceAssistantResponse(
+                            processed.originalTranscript(),
+                            processed.normalizedInterpretation(),
+                            transcription.language(),
+                            transcription.confidence(),
+                            false,
+                            false,
+                            resp.status(),
+                            processed.validatedValues(),
+                            resp
+                    );
+                });
     }
 }
 
