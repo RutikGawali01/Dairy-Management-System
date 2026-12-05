@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { AssistantMessage } from '../types/assistant.types';
+import { useTranslation } from '../../../store';
 import { ChatMessage } from './ChatMessage';
 import { SuggestedQuestions } from './SuggestedQuestions';
 import { TypingIndicator } from './TypingIndicator';
@@ -16,6 +17,7 @@ export function MessageList({
   isLoading,
   onSelectSuggestion,
 }: MessageListProps) {
+  const { t } = useTranslation();
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -30,10 +32,10 @@ export function MessageList({
             <Sparkles className="w-5 h-5" />
           </div>
           <h3 className="text-base font-bold text-[#091e42]">
-            How can I help with your dairy today?
+            {t('assistant', 'welcomeTitle')}
           </h3>
           <p className="text-xs text-gray-500">
-            Query live milk collection, farmer ledgers, feed stock, expenses, and daily trends.
+            {t('assistant', 'welcomeDesc')}
           </p>
         </div>
 

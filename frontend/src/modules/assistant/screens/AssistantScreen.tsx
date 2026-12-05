@@ -5,6 +5,7 @@ import { AssistantHeader } from '../components/AssistantHeader';
 import { ChatInput } from '../components/ChatInput';
 import { MessageList } from '../components/MessageList';
 import { useAssistant } from '../hooks/useAssistant';
+import { useTranslation } from '../../../store';
 
 export function AssistantScreen() {
   const {
@@ -31,6 +32,7 @@ export function AssistantScreen() {
     clearError,
   } = useAssistant();
 
+  const { t } = useTranslation();
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const historySidebar = (
@@ -38,7 +40,7 @@ export function AssistantScreen() {
       <div className="px-3.5 py-3 border-b border-gray-200 flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-bold text-[#091e42] uppercase tracking-wider">
           <History className="w-3.5 h-3.5 text-[#0052cc]" />
-          Conversations
+          {t('assistant', 'conversations')}
         </div>
         <button
           type="button"
@@ -51,12 +53,12 @@ export function AssistantScreen() {
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {isLoadingHistory && conversations.length === 0 && (
-          <p className="text-xs text-gray-400 px-2 py-3">Loading history...</p>
+          <p className="text-xs text-gray-400 px-2 py-3">{t('assistant', 'loadingHistory')}</p>
         )}
 
         {!isLoadingHistory && conversations.length === 0 && (
           <p className="text-xs text-gray-400 px-2 py-3">
-            No conversations yet. Start by asking a question.
+            {t('assistant', 'noConversations')}
           </p>
         )}
 
@@ -86,7 +88,7 @@ export function AssistantScreen() {
                   deleteConversation(conv.id);
                 }}
                 className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-100 text-gray-400 hover:text-red-600 transition cursor-pointer"
-                title="Delete conversation"
+                title={t('assistant', 'deleteConversation')}
               >
                 <Trash2 className="w-3 h-3" />
               </button>
@@ -136,13 +138,13 @@ export function AssistantScreen() {
               <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
                 {pendingAction.category === 'CLARIFICATION'
-                  ? 'Clarification Needed Before Proceeding'
-                  : 'Confirm Voice Command'}
+                  ? t('assistant', 'clarificationNeeded')
+                  : t('assistant', 'confirmVoiceCommand')}
               </span>
             </div>
             {pendingAction.originalTranscript && (
               <p className="text-amber-900">
-                <span className="font-semibold">Original transcript:</span> &ldquo;
+                <span className="font-semibold">{t('assistant', 'originalTranscript')}</span> &ldquo;
                 {pendingAction.originalTranscript}&rdquo;
               </p>
             )}
@@ -166,7 +168,7 @@ export function AssistantScreen() {
                 onClick={cancelPendingAction}
                 className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-amber-900 hover:bg-amber-100 font-medium cursor-pointer"
               >
-                Cancel
+                {t('assistant', 'cancel')}
               </button>
               <button
                 type="button"
@@ -175,7 +177,7 @@ export function AssistantScreen() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0052cc] text-white hover:bg-[#0747a6] disabled:opacity-50 font-semibold cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Confirm &amp; Continue
+                {t('assistant', 'confirmAndContinue')}
               </button>
             </div>
           </div>

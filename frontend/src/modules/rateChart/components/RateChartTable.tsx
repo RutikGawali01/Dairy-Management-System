@@ -12,6 +12,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import type { RateChart } from '../rateChart.types';
+import { useTranslation } from '../../../store';
 
 interface RateChartTableProps {
   charts: RateChart[];
@@ -41,11 +42,13 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
   onPreview,
   onHistory,
 }) => {
+  const { t } = useTranslation();
+
   if (isLoading) {
     return (
       <div className="py-14 text-center text-xs text-gray-500">
         <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2.5" />
-        <p className="font-semibold">Loading rate charts...</p>
+        <p className="font-semibold">{t('rateChart', 'loadingCharts')}</p>
       </div>
     );
   }
@@ -54,9 +57,9 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
     return (
       <div className="py-14 text-center text-gray-500 px-4">
         <FileSpreadsheet className="w-10 h-10 mx-auto text-gray-300 mb-2.5" />
-        <p className="font-bold text-sm text-gray-700">No Rate Charts Found</p>
+        <p className="font-bold text-sm text-gray-700">{t('rateChart', 'noChartsFound')}</p>
         <p className="text-xs text-gray-500 mt-1">
-          Click &ldquo;Create Rate Chart&rdquo; above to set up your first milk pricing chart.
+          {t('rateChart', 'noChartsHint')}
         </p>
       </div>
     );
@@ -67,13 +70,13 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
       <table className="w-full text-left border-collapse text-xs">
         <thead>
           <tr className="border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider bg-gray-50">
-            <th className="py-2.5 px-4">Chart Name</th>
-            <th className="py-2.5 px-3">Milk Type</th>
-            <th className="py-2.5 px-3">Method</th>
-            <th className="py-2.5 px-3">Status</th>
-            <th className="py-2.5 px-3">Effective Period</th>
-            <th className="py-2.5 px-3">Rate Summary</th>
-            <th className="py-2.5 px-4 text-right">Actions</th>
+            <th className="py-2.5 px-4">{t('rateChart', 'chartName')}</th>
+            <th className="py-2.5 px-3">{t('rateChart', 'milkType')}</th>
+            <th className="py-2.5 px-3">{t('rateChart', 'method')}</th>
+            <th className="py-2.5 px-3">{t('rateChart', 'status')}</th>
+            <th className="py-2.5 px-3">{t('rateChart', 'effectivePeriod')}</th>
+            <th className="py-2.5 px-3">{t('rateChart', 'rateSummary')}</th>
+            <th className="py-2.5 px-4 text-right">{t('rateChart', 'actions')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 text-gray-800">
@@ -84,7 +87,7 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
             const effectiveFromStr = formatDisplayDate(chart.effectiveFrom);
             const effectiveToStr = chart.effectiveTo
               ? formatDisplayDate(chart.effectiveTo)
-              : 'Ongoing';
+              : t('rateChart', 'ongoing');
 
             return (
               <tr
@@ -132,7 +135,7 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
 
                 {/* Method */}
                 <td className="py-3 px-3 font-medium text-gray-700 whitespace-nowrap">
-                  {chart.method === 'RATE_TABLE' ? 'FAT/SNF Table' : 'Base + Differential'}
+                  {chart.method === 'RATE_TABLE' ? t('rateChart', 'fatSnfTable') : t('rateChart', 'baseDifferential')}
                 </td>
 
                 {/* Status */}
@@ -149,7 +152,13 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
                     }`}
                   >
                     {chart.status === 'ACTIVE' && <CheckCircle className="w-3 h-3" />}
-                    {chart.status}
+                    {chart.status === 'ACTIVE'
+                      ? t('rateChart', 'statusActive')
+                      : chart.status === 'DRAFT'
+                      ? t('rateChart', 'statusDraft')
+                      : chart.status === 'INACTIVE'
+                      ? t('rateChart', 'statusInactive')
+                      : t('rateChart', 'statusArchived')}
                   </span>
                 </td>
 
@@ -195,32 +204,32 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
                     {/* Preview Rate */}
                     <button
                       onClick={() => onPreview(chart)}
-                      title="Preview Rate Calculation"
+                      title={t('rateChart', 'previewRate')}
                       className="px-2.5 py-1 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer inline-flex items-center gap-1"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>Preview</span>
+                      <span>{t('rateChart', 'previewRate')}</span>
                     </button>
 
                     {/* Version History */}
                     <button
                       onClick={() => onHistory(chart)}
-                      title="View Chart History"
+                      title={t('rateChart', 'viewHistory')}
                       className="px-2 py-1 text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-lg transition cursor-pointer inline-flex items-center gap-1"
                     >
                       <HistoryIcon className="w-3.5 h-3.5" />
-                      <span className="hidden xl:inline">History</span>
+                      <span className="hidden xl:inline">{t('rateChart', 'viewHistory')}</span>
                     </button>
 
                     {/* Activate (if DRAFT) */}
                     {isDraft && (
                       <button
                         onClick={() => onActivate(chart)}
-                        title="Activate Rate Chart"
+                        title={t('rateChart', 'activateChart')}
                         className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition cursor-pointer shadow-xs inline-flex items-center gap-1"
                       >
                         <PlayCircle className="w-3.5 h-3.5" />
-                        <span>Activate</span>
+                        <span>{t('rateChart', 'activateChart')}</span>
                       </button>
                     )}
 
@@ -228,11 +237,11 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
                     {isActive && (
                       <button
                         onClick={() => onDeactivate(chart)}
-                        title="Deactivate Rate Chart"
+                        title={t('rateChart', 'deactivateChart')}
                         className="px-2.5 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition cursor-pointer shadow-xs inline-flex items-center gap-1"
                       >
                         <PauseCircle className="w-3.5 h-3.5" />
-                        <span>Deactivate</span>
+                        <span>{t('rateChart', 'deactivateChart')}</span>
                       </button>
                     )}
 
@@ -240,7 +249,7 @@ export const RateChartTable: React.FC<RateChartTableProps> = ({
                     {isDraft && (
                       <button
                         onClick={() => onDelete(chart)}
-                        title="Delete Draft Chart"
+                        title={t('rateChart', 'deleteDraft')}
                         className="p-1.5 text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle } from 'lucide-react';
-import { useAuthStore, useProfileStore } from '../../../store';
+import { useAuthStore, useProfileStore, useTranslation } from '../../../store';
 import {
   formatReadableYmd,
   getTodayLocalYmd,
@@ -30,6 +30,7 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
   onChange,
   allowFuturePeriods = false,
 }) => {
+  const { t } = useTranslation();
   const configuredPeriod =
     useProfileStore((state) => state.profile?.paymentPeriod) ??
     useAuthStore((state) => state.user?.paymentPeriod) ??
@@ -99,7 +100,7 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
         <div className="flex items-center gap-2">
           <Calendar className="w-4 h-4 text-[#0052cc]" />
           <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-            Payment Cycle
+            {t('billing', 'paymentCycle')}
           </span>
         </div>
 
@@ -145,7 +146,7 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
               className="px-2.5 py-1 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer inline-flex items-center gap-1"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              Previous Cycle
+              {t('common', 'previous')}
             </button>
 
             <button
@@ -155,7 +156,7 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
               className="px-2.5 py-1 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-[#0052cc] hover:bg-blue-50 disabled:opacity-45 transition cursor-pointer inline-flex items-center gap-1"
             >
               <RotateCcw className="w-3 h-3" />
-              Current
+              {t('billing', 'reset')}
             </button>
 
             <button
@@ -164,7 +165,7 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
               onClick={() => setOffset((o) => o + 1)}
               className="px-2.5 py-1 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-45 transition cursor-pointer inline-flex items-center gap-1"
             >
-              Next
+              {t('common', 'next')}
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   useBillingSettlementStore,
+  useTranslation,
   selectCanFetchHistory,
   selectCanCalculatePreview,
   selectCanFinalizeSettlement,
@@ -25,6 +26,7 @@ import { SettlementListScreen } from './SettlementListScreen';
 import { SettlementDetailScreen } from './SettlementDetailScreen';
 
 export const BillingSettlementScreen: React.FC = () => {
+  const { t } = useTranslation();
   const [activeView, setActiveView] = useState<'new' | 'history'>('new');
 
   const farmerHistory = useBillingSettlementStore((s) => s.farmerHistory);
@@ -54,9 +56,9 @@ export const BillingSettlementScreen: React.FC = () => {
       {/* 1. Billing Settlement Heading + Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#091e42]">Billing Settlement</h2>
+          <h2 className="text-lg font-bold text-[#091e42]">{t('billing', 'title')}</h2>
           <p className="text-xs text-gray-500">
-            Select a payment cycle and farmer, preview bills, or inspect finalized settlement history.
+            {t('billing', 'subtitle')}
           </p>
         </div>
 
@@ -71,7 +73,7 @@ export const BillingSettlementScreen: React.FC = () => {
             }`}
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            New Settlement
+            {t('billing', 'newSettlement')}
           </button>
           <button
             type="button"
@@ -86,7 +88,7 @@ export const BillingSettlementScreen: React.FC = () => {
             }`}
           >
             <ListChecks className="w-3.5 h-3.5" />
-            Settlement History
+            {t('billing', 'settlementHistory')}
           </button>
         </div>
       </div>
@@ -122,12 +124,12 @@ export const BillingSettlementScreen: React.FC = () => {
                   {isHistoryLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Loading History...
+                      {t('billing', 'loadingHistory')}
                     </>
                   ) : (
                     <>
                       <History className="w-4 h-4" />
-                      Get Farmer History
+                      {t('billing', 'getFarmerHistory')}
                     </>
                   )}
                 </button>
@@ -155,12 +157,12 @@ export const BillingSettlementScreen: React.FC = () => {
                 {isPreviewLoading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Calculating Preview...
+                    {t('billing', 'calculatingPreview')}
                   </>
                 ) : (
                   <>
                     <Calculator className="w-4 h-4" />
-                    Calculate Bill Preview
+                    {t('billing', 'calculateBillPreview')}
                   </>
                 )}
               </button>
@@ -205,11 +207,11 @@ export const BillingSettlementScreen: React.FC = () => {
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <div>
                   <p className="font-bold text-sm">
-                    Settlement Finalized — {finalizedSettlement.settlementNumber}
+                    {t('billing', 'settlementCompletedTitle')} — {finalizedSettlement.settlementNumber}
                   </p>
                   <p className="text-emerald-700 mt-0.5">
-                    Period {finalizedSettlement.billingPeriod.startDate} to{' '}
-                    {finalizedSettlement.billingPeriod.endDate} | Net Payable:{' '}
+                    {t('billing', 'billingPeriod')}: {finalizedSettlement.billingPeriod.startDate} –{' '}
+                    {finalizedSettlement.billingPeriod.endDate} | {t('billing', 'netPayable')}:{' '}
                     <strong>₹{finalizedSettlement.settlementSummary.netPayable}</strong>
                   </p>
                 </div>
@@ -222,7 +224,7 @@ export const BillingSettlementScreen: React.FC = () => {
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition cursor-pointer"
               >
-                View Settlement Details
+                {t('billing', 'viewDetails')}
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

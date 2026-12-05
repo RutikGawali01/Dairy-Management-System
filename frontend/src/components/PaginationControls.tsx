@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '../store';
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
 
@@ -33,6 +34,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
   onPageSizeChange,
   itemLabel = 'records',
 }) => {
+  const { t } = useTranslation();
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(Math.max(1, page), totalPages);
   const startItem = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
@@ -44,7 +46,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
     <div className="px-4 py-3 border-t border-gray-200 bg-gray-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600">
       <div className="flex items-center gap-3">
         <span>
-          Showing <strong>{startItem}</strong>–<strong>{endItem}</strong> of{' '}
+          {t('common', 'showing')} <strong>{startItem}</strong>–<strong>{endItem}</strong> {t('common', 'of')}{' '}
           <strong>{totalItems}</strong> {itemLabel}
         </span>
         {onPageSizeChange && (
@@ -56,7 +58,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
           >
             {[...PAGE_SIZE_OPTIONS].map((size) => (
               <option key={size} value={size}>
-                {size} / page
+                {size} / {t('common', 'perPage')}
               </option>
             ))}
           </select>
@@ -65,7 +67,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
 
       <div className="flex items-center gap-2">
         <span className="text-gray-500 mr-1">
-          Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>
+          {t('common', 'page')} <strong>{safePage}</strong> {t('common', 'of')} <strong>{totalPages}</strong>
         </span>
         <button
           type="button"
@@ -73,7 +75,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
           onClick={() => onPageChange(safePage - 1)}
           className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
         >
-          Previous
+          {t('common', 'previous')}
         </button>
         <button
           type="button"
@@ -81,7 +83,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
           onClick={() => onPageChange(safePage + 1)}
           className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
         >
-          Next
+          {t('common', 'next')}
         </button>
       </div>
     </div>

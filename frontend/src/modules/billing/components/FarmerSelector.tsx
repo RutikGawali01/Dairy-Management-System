@@ -11,10 +11,11 @@ import {
 } from 'lucide-react';
 import { QUERY_KEYS } from '../../../queries/keys';
 import { billingApi } from '../billing.api';
-import { useBillingStore, useBillingSettlementStore, useFarmerStore } from '../../../store';
+import { useBillingStore, useBillingSettlementStore, useFarmerStore, useTranslation } from '../../../store';
 import type { BillingFarmerItem } from '../billing.types';
 
 export const FarmerSelector: React.FC = () => {
+  const { t } = useTranslation();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -111,7 +112,7 @@ export const FarmerSelector: React.FC = () => {
       <div className="flex items-center gap-2">
         <Users className="w-4 h-4 text-[#0052cc]" />
         <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-          Select Farmer
+          {t('billing', 'selectFarmer')}
         </span>
       </div>
 
@@ -126,7 +127,7 @@ export const FarmerSelector: React.FC = () => {
             setSearchInput(e.target.value);
             setIsDropdownOpen(true);
           }}
-          placeholder="Search farmer by code, name, or mobile..."
+          placeholder={t('billing', 'searchFarmerPlaceholder')}
           className="w-full light-input rounded-xl text-xs sm:text-sm py-2.5 pl-10 pr-9 bg-white"
         />
         {searchInput && (

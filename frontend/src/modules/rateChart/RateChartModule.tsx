@@ -7,6 +7,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useRateChartsQuery, useRateChartMutations } from './rateChart.queries';
+import { useTranslation } from '../../store';
 import { rateChartApi } from './rateChart.api';
 import { RateChartTable } from './components/RateChartTable';
 import { CreateRateChartModal } from './components/CreateRateChartModal';
@@ -24,6 +25,7 @@ import type {
 } from './rateChart.types';
 
 export const RateChartModule: React.FC = () => {
+  const { t } = useTranslation();
   // Query Filter States
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => getResponsivePageSize(10, 5));
@@ -71,7 +73,7 @@ export const RateChartModule: React.FC = () => {
     setFeedbackMsg(null);
     try {
       await activateChart.mutateAsync({ id: chart.id, confirmReplace: false });
-      setFeedbackMsg({ type: 'success', text: `Rate chart "${chart.name}" activated successfully!` });
+      setFeedbackMsg({ type: 'success', text: `${chart.name}: ${t('rateChart', 'activatedSuccess')}` });
       refetch();
     } catch (err: any) {
       if (err.statusCode === 409 || err.status === 409) {
@@ -114,7 +116,7 @@ export const RateChartModule: React.FC = () => {
       setConflictModalData({ isOpen: false, chartId: '', chartName: '', conflicts: [] });
       setFeedbackMsg({
         type: 'success',
-        text: 'Previous active chart shortened and new chart activated successfully!',
+        text: t('rateChart', 'replacedSuccess'),
       });
       refetch();
     } catch (err: any) {
@@ -123,11 +125,11 @@ export const RateChartModule: React.FC = () => {
   };
 
   const handleDeactivate = async (chart: RateChart) => {
-    if (!confirm(`Are you sure you want to deactivate "${chart.name}"?`)) return;
+    if (!confirm(`${t('rateChart', 'confirmDeactivate')} (${chart.name})`)) return;
     setFeedbackMsg(null);
     try {
       await deactivateChart.mutateAsync(chart.id);
-      setFeedbackMsg({ type: 'success', text: `Chart "${chart.name}" deactivated.` });
+      setFeedbackMsg({ type: 'success', text: `${chart.name}: ${t('rateChart', 'deactivatedSuccess')}` });
       refetch();
     } catch (err: any) {
       setFeedbackMsg({ type: 'error', text: err.message || 'Failed to deactivate chart.' });
@@ -135,11 +137,11 @@ export const RateChartModule: React.FC = () => {
   };
 
   const handleDelete = async (chart: RateChart) => {
-    if (!confirm(`Are you sure you want to permanently delete draft chart "${chart.name}"?`)) return;
+    if (!confirm(`${t('rateChart', 'confirmDelete')} (${chart.name})`)) return;
     setFeedbackMsg(null);
     try {
       await deleteChart.mutateAsync(chart.id);
-      setFeedbackMsg({ type: 'success', text: 'Draft chart deleted.' });
+      setFeedbackMsg({ type: 'success', text: t('rateChart', 'deletedSuccess') });
       refetch();
     } catch (err: any) {
       setFeedbackMsg({ type: 'error', text: err.message || 'Cannot delete rate chart.' });
@@ -159,9 +161,9 @@ export const RateChartModule: React.FC = () => {
       {/* Top Banner & Actions */}
       <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-[#091e42] tracking-tight">Rate Chart Management</h2>
+          <h2 className="text-lg font-bold text-[#091e42] tracking-tight">{t('rateChart', 'title')}</h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            Create, preview, and activate milk rate charts using FAT/SNF Excel tables or Base + Differential formulas.
+            {t('rateChart', 'subtitle')}
           </p>
         </div>
 
@@ -170,10 +172,10 @@ export const RateChartModule: React.FC = () => {
             type="button"
             onClick={handleDownloadTemplate}
             className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 border border-gray-200"
-            title="Download blank Excel Matrix Template"
+            title={t('rateChart', 'excelTemplateTitle')}
           >
             <Download className="w-3.5 h-3.5 text-gray-700" />
-            <span>Excel Template</span>
+            <span>{t('rateChart', 'excelTemplate')}</span>
           </button>
 
           <button
@@ -182,7 +184,7 @@ export const RateChartModule: React.FC = () => {
             className="px-4 py-2 bg-[#0052cc] hover:bg-[#0747a6] text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Create Rate Chart</span>
+            <span>{t('rateChart', 'createRateChart')}</span>
           </button>
         </div>
       </div>
@@ -221,7 +223,7 @@ export const RateChartModule: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Search chart name..."
+              placeholder={t('rateChart', 'searchPlaceholder')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full light-input rounded-xl text-xs py-2 pl-9 pr-3"
@@ -235,9 +237,9 @@ export const RateChartModule: React.FC = () => {
               onChange={(e) => setFilterMilkType(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"
             >
-              <option value="">All Milk Types</option>
-              <option value="COW">Cow Milk</option>
-              <option value="BUFFALO">Buffalo Milk</option>
+              <option value="">{t('rateChart', 'allMilkTypes')}</option>
+              <option value="COW">{t('rateChart', 'cowMilk')}</option>
+              <option value="BUFFALO">{t('rateChart', 'buffaloMilk')}</option>
             </select>
           </div>
 
@@ -248,9 +250,9 @@ export const RateChartModule: React.FC = () => {
               onChange={(e) => setFilterMethod(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"
             >
-              <option value="">All Calculation Methods</option>
-              <option value="BASE_DIFFERENTIAL">Base + Differential</option>
-              <option value="RATE_TABLE">FAT/SNF Table (Excel)</option>
+              <option value="">{t('rateChart', 'allMethods')}</option>
+              <option value="BASE_DIFFERENTIAL">{t('rateChart', 'baseDifferential')}</option>
+              <option value="RATE_TABLE">{t('rateChart', 'fatSnfTableExcel')}</option>
             </select>
           </div>
 
@@ -261,11 +263,11 @@ export const RateChartModule: React.FC = () => {
               onChange={(e) => setFilterStatus(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"
             >
-              <option value="">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="DRAFT">Draft</option>
-              <option value="INACTIVE">Inactive</option>
-              <option value="ARCHIVED">Archived</option>
+              <option value="">{t('rateChart', 'allStatuses')}</option>
+              <option value="ACTIVE">{t('rateChart', 'statusActive')}</option>
+              <option value="DRAFT">{t('rateChart', 'statusDraft')}</option>
+              <option value="INACTIVE">{t('rateChart', 'statusInactive')}</option>
+              <option value="ARCHIVED">{t('rateChart', 'statusArchived')}</option>
             </select>
           </div>
         </div>
@@ -276,13 +278,13 @@ export const RateChartModule: React.FC = () => {
         <div className="p-3.5 rounded-xl border bg-red-50 border-red-200 text-red-900 text-xs font-medium flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>Failed to load rate charts: {(queryError as any)?.message || 'Unknown error'}</span>
+            <span>{t('rateChart', 'failedLoad')} {(queryError as any)?.message || t('common', 'unknownError')}</span>
           </div>
           <button
             onClick={() => refetch()}
             className="px-3 py-1 bg-white border border-red-200 rounded-lg font-bold hover:bg-red-100 cursor-pointer text-xs"
           >
-            Retry
+            {t('common', 'retry')}
           </button>
         </div>
       )}
@@ -304,7 +306,7 @@ export const RateChartModule: React.FC = () => {
           <div className="px-4 py-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 bg-gray-50/70">
             <div className="flex items-center gap-3">
               <span>
-                Page <strong>{data.pagination.page}</strong> of <strong>{data.pagination.totalPages}</strong> ({data.pagination.total} charts)
+                {t('common', 'page')} <strong>{data.pagination.page}</strong> {t('common', 'of')} <strong>{data.pagination.totalPages}</strong> ({data.pagination.total} {t('rateChart', 'chartsCountSuffix')})
               </span>
               <select
                 value={pageSize}
@@ -317,7 +319,7 @@ export const RateChartModule: React.FC = () => {
               >
                 {[...PAGE_SIZE_OPTIONS].map((size) => (
                   <option key={size} value={size}>
-                    {size} / page
+                    {size} / {t('common', 'perPage')}
                   </option>
                 ))}
               </select>
@@ -328,14 +330,14 @@ export const RateChartModule: React.FC = () => {
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-50 font-semibold cursor-pointer"
               >
-                Previous
+                {t('common', 'previous')}
               </button>
               <button
                 disabled={page >= data.pagination.totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="px-3 py-1 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-50 font-semibold cursor-pointer"
               >
-                Next
+                {t('common', 'next')}
               </button>
             </div>
           </div>
@@ -374,7 +376,7 @@ export const RateChartModule: React.FC = () => {
           onClose={() => setImportTargetChart(null)}
           onSuccess={() => {
             refetch();
-            setFeedbackMsg({ type: 'success', text: 'Excel Rate Matrix imported successfully.' });
+            setFeedbackMsg({ type: 'success', text: t('rateChart', 'matrixImportedSuccess') });
           }}
         />
       )}

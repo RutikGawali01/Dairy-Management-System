@@ -682,7 +682,7 @@ export default function Dashboard() {
     { id: 'feed', label: t('dashboard', 'navFeeds'), icon: ShoppingBag },
     { id: 'advances', label: t('dashboard', 'navAdvances'), icon: HandCoins },
     { id: 'billing', label: t('dashboard', 'navBilling'), icon: Coins },
-    { id: 'assistant', label: 'AI Assistant', icon: Sparkles },
+    { id: 'assistant', label: t('settings', 'navAssistant'), icon: Sparkles },
     { id: 'settings', label: t('dashboard', 'navSettings'), icon: Settings },
   ];
 
@@ -1050,7 +1050,7 @@ export default function Dashboard() {
     setProfileSuccessMsg('');
 
     if (!profOwnerName.trim() || !profMobile.trim() || !profDairyName.trim()) {
-      setProfileFormError('Owner name, mobile number, and dairy name are required.');
+      setProfileFormError(t('settings', 'profileRequiredError'));
       return;
     }
 
@@ -1274,6 +1274,8 @@ export default function Dashboard() {
                 {dbTab === 'feed' && t('dashboard', 'navFeeds')}
                 {dbTab === 'advances' && t('dashboard', 'navAdvances')}
                 {dbTab === 'billing' && t('dashboard', 'navBilling')}
+                {dbTab === 'assistant' && t('settings', 'navAssistant')}
+                {dbTab === 'settings' && t('dashboard', 'navSettings')}
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">
                 {t('dashboard', 'loggedInAs')} <span className="font-semibold text-[#0052cc]">{user?.ownerName}</span> ({user?.mobile})
@@ -3063,11 +3065,11 @@ export default function Dashboard() {
               <div className="light-panel rounded-xl p-6 space-y-4">
                 <div className="flex items-center gap-2 border-b pb-3">
                   <Users className="w-4 h-4 text-[#0052cc]" />
-                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Owner & Account Details</h3>
+                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('settings', 'ownerAccountTitle')}</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Owner Name *</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'ownerNameLabel')}</label>
                     <input
                       type="text"
                       value={profOwnerName}
@@ -3078,7 +3080,7 @@ export default function Dashboard() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Primary Mobile Number *</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'primaryMobileLabel')}</label>
                     <input
                       type="tel"
                       value={profMobile}
@@ -3087,7 +3089,7 @@ export default function Dashboard() {
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-3 font-mono"
                       required
                     />
-                    <span className="text-[10px] text-gray-400 mt-1 block">Used for authentication and SMS notifications.</span>
+                    <span className="text-[10px] text-gray-400 mt-1 block">{t('settings', 'mobileHelpText')}</span>
                   </div>
                 </div>
               </div>
@@ -3096,11 +3098,11 @@ export default function Dashboard() {
               <div className="light-panel rounded-xl p-6 space-y-4">
                 <div className="flex items-center gap-2 border-b pb-3">
                   <Building2 className="w-4 h-4 text-[#0052cc]" />
-                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Dairy Location & Registry</h3>
+                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('settings', 'dairyLocationTitle')}</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-gray-600">Dairy / Center Name *</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'dairyNameLabel')}</label>
                     <input
                       type="text"
                       value={profDairyName}
@@ -3111,7 +3113,7 @@ export default function Dashboard() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">GSTIN / Tax ID (Optional)</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'gstinLabel')}</label>
                     <input
                       type="text"
                       value={profGstin}
@@ -3121,7 +3123,7 @@ export default function Dashboard() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Village / Town</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'villageLabel')}</label>
                     <input
                       type="text"
                       value={profVillage}
@@ -3131,7 +3133,7 @@ export default function Dashboard() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Taluka / Sub-district</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'talukaLabel')}</label>
                     <input
                       type="text"
                       value={profTaluka}
@@ -3141,20 +3143,20 @@ export default function Dashboard() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">District & State</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'districtStateLabel')}</label>
                     <div className="grid grid-cols-2 gap-2 mt-1">
                       <input
                         type="text"
                         value={profDistrict}
                         onChange={(e) => setProfDistrict(e.target.value)}
-                        placeholder="District"
+                        placeholder={t('settings', 'districtPlaceholder')}
                         className="w-full light-input rounded-lg text-xs py-2 px-3"
                       />
                       <input
                         type="text"
                         value={profState}
                         onChange={(e) => setProfState(e.target.value)}
-                        placeholder="State"
+                        placeholder={t('settings', 'statePlaceholder')}
                         className="w-full light-input rounded-lg text-xs py-2 px-3"
                       />
                     </div>
@@ -3166,55 +3168,55 @@ export default function Dashboard() {
               <div className="light-panel rounded-xl p-6 space-y-4">
                 <div className="flex items-center gap-2 border-b pb-3">
                   <Coins className="w-4 h-4 text-[#0052cc]" />
-                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">Collection & Payment Rules</h3>
+                  <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('settings', 'dairyOpsTitle')}</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Rate Calculation</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'pricingModelLabel')}</label>
                     <select
                       value={profCollectionType}
                       onChange={(e) => setProfCollectionType(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
                     >
-                      <option value="FAT_SNF_BASED">FAT + SNF Based</option>
-                      <option value="FAT_BASED">FAT Only Based</option>
+                      <option value="FAT_SNF_BASED">{t('auth', 'fatSnfBased')}</option>
+                      <option value="FAT_BASED">{t('auth', 'fatBasedOnly')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Default Milk Type</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'supportedMilkLabel')}</label>
                     <select
                       value={profMilkType}
                       onChange={(e) => setProfMilkType(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
                     >
-                      <option value="COW">Cow Milk</option>
-                      <option value="BUFFALO">Buffalo Milk</option>
+                      <option value="COW">{t('auth', 'cowOnly')}</option>
+                      <option value="BUFFALO">{t('auth', 'buffaloOnly')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Collection Shifts</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'collectionShiftLabel')}</label>
                     <select
                       value={profCollectionShift}
                       onChange={(e) => setProfCollectionShift(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
                     >
-                      <option value="BOTH">Morning & Evening (Both)</option>
-                      <option value="MORNING">Morning Only</option>
-                      <option value="EVENING">Evening Only</option>
+                      <option value="BOTH">{t('auth', 'bothShifts')}</option>
+                      <option value="MORNING">{t('auth', 'morningOnly')}</option>
+                      <option value="EVENING">{t('auth', 'eveningOnly')}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600">Payment Period</label>
+                    <label className="block text-xs font-semibold text-gray-600">{t('settings', 'billingCycleLabel')}</label>
                     <select
                       value={profPaymentPeriod}
                       onChange={(e) => setProfPaymentPeriod(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
                     >
-                      <option value="WEEKLY">Weekly Cycle (7 Days)</option>
-                      <option value="TEN_DAY">10 Days Cycle</option>
-                      <option value="BIWEEKLY">Bi-Weekly (15 Days)</option>
-                      <option value="MONTHLY">Monthly Cycle (30 Days)</option>
-                      <option value="DAILY">Daily Settlement</option>
+                      <option value="WEEKLY">{t('auth', 'weeklyCycle')}</option>
+                      <option value="TEN_DAY">{t('billing', 'cycle10Days')}</option>
+                      <option value="BIWEEKLY">{t('auth', 'biweeklyCycle')}</option>
+                      <option value="MONTHLY">{t('auth', 'monthlyCycle')}</option>
+                      <option value="DAILY">{t('auth', 'dailyCycle')}</option>
                     </select>
                   </div>
                 </div>
@@ -3224,15 +3226,15 @@ export default function Dashboard() {
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                     <div className="flex items-center gap-2">
                       <Clock className="w-4 h-4 text-[#0052cc]" />
-                      <h4 className="text-xs font-bold text-[#091e42] uppercase tracking-wider">Shift Timings (Auto-Selection)</h4>
+                      <h4 className="text-xs font-bold text-[#091e42] uppercase tracking-wider">{t('settings', 'shiftTimingsTitle')}</h4>
                     </div>
                     <span className="text-[11px] text-gray-500">
-                      Milk collection shift is automatically selected from these hours and locked from manual edits.
+                      {t('settings', 'shiftTimingsHelp')}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600">Morning Shift Start</label>
+                      <label className="block text-xs font-semibold text-gray-600">{t('settings', 'morningStart')}</label>
                       <input
                         type="time"
                         value={profMorningShiftStart}
@@ -3242,7 +3244,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600">Morning Shift End</label>
+                      <label className="block text-xs font-semibold text-gray-600">{t('settings', 'morningEnd')}</label>
                       <input
                         type="time"
                         value={profMorningShiftEnd}
@@ -3252,7 +3254,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600">Evening Shift Start</label>
+                      <label className="block text-xs font-semibold text-gray-600">{t('settings', 'eveningStart')}</label>
                       <input
                         type="time"
                         value={profEveningShiftStart}
@@ -3262,7 +3264,7 @@ export default function Dashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-gray-600">Evening Shift End</label>
+                      <label className="block text-xs font-semibold text-gray-600">{t('settings', 'eveningEnd')}</label>
                       <input
                         type="time"
                         value={profEveningShiftEnd}
@@ -3283,7 +3285,7 @@ export default function Dashboard() {
                   className="bg-[#0052cc] hover:bg-[#0747a6] disabled:bg-blue-300 text-white font-bold text-xs py-2.5 px-6 rounded-lg transition shadow-md flex items-center gap-2 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
-                  {isUpdatingProfile ? 'Saving Changes...' : 'Save Settings'}
+                  {isUpdatingProfile ? t('settings', 'savingChanges') : t('settings', 'saveSettings')}
                 </button>
               </div>
             </form>
@@ -3758,13 +3760,13 @@ export default function Dashboard() {
             setDbTab('assistant');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          title="Ask AI Assistant"
-          aria-label="Ask AI Assistant"
+          title={t('settings', 'askAiTitle')}
+          aria-label={t('settings', 'askAiTitle')}
           className="print:hidden fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 group flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-[#0052cc] to-[#2684ff] hover:from-[#0747a6] hover:to-[#0052cc] text-white shadow-lg shadow-blue-600/30 hover:shadow-xl hover:shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer ring-4 ring-white/80"
         >
           <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 group-hover:rotate-12 transition-transform duration-200" />
           <span className="text-[9px] sm:text-[10px] font-bold tracking-tight leading-none mt-0.5">
-            Ask AI
+            {t('settings', 'askAi')}
           </span>
         </button>
       )}

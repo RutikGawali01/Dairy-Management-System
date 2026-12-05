@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Printer,
 } from 'lucide-react';
-import { useBillingSettlementStore } from '../../../store';
+import { useBillingSettlementStore, useTranslation } from '../../../store';
 import { DairyBillSheet } from '../components/DairyBillSheet';
 
 interface SettlementDetailScreenProps {
@@ -29,6 +29,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
   settlementId,
   onBack,
 }) => {
+  const { t } = useTranslation();
   const detail = useBillingSettlementStore((s) => s.settlementDetail);
   const isLoading = useBillingSettlementStore((s) => s.isSettlementDetailLoading);
   const error = useBillingSettlementStore((s) => s.settlementDetailError);
@@ -48,7 +49,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Settlement History
+          {t('billing', 'backToHistory')}
         </button>
 
         {detail && (
@@ -58,7 +59,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            Print Bill
+            {t('billing', 'printBill')}
           </button>
         )}
       </div>
@@ -91,9 +92,9 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
           <div className="light-panel p-6 rounded-xl space-y-4 print:hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-200">
               <div>
-                <h3 className="text-base font-bold text-gray-900">Settlement Details</h3>
+                <h3 className="text-base font-bold text-gray-900">{t('billing', 'settlementDetails')}</h3>
                 <p className="text-xs text-gray-500 font-mono mt-0.5">
-                  Settlement Reference: <strong>{detail.settlementNumber}</strong>
+                  {t('billing', 'settlementRef')} <strong>{detail.settlementNumber}</strong>
                 </p>
               </div>
               <span
@@ -104,7 +105,7 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Status: {detail.status}
+                {t('common', 'status')}: {detail.status}
               </span>
             </div>
 
@@ -112,11 +113,11 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
               <div className="p-4 rounded-xl bg-slate-50 border border-gray-200 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 uppercase">
                   <User className="w-3.5 h-3.5 text-[#0052cc]" />
-                  <span>Farmer Information</span>
+                  <span>{t('billing', 'farmerInfo')}</span>
                 </div>
                 <p className="font-bold text-sm text-gray-900">{detail.farmer.name}</p>
                 <p className="text-gray-600">
-                  Farmer Code: <strong>#{detail.farmer.code}</strong> | Mobile:{' '}
+                  {t('billing', 'farmerCode')} <strong>#{detail.farmer.code}</strong> | {t('billing', 'mobile')}{' '}
                   <strong>{detail.farmer.mobile}</strong>
                 </p>
               </div>
@@ -124,13 +125,13 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
               <div className="p-4 rounded-xl bg-slate-50 border border-gray-200 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 uppercase">
                   <Calendar className="w-3.5 h-3.5 text-[#0052cc]" />
-                  <span>Billing Period</span>
+                  <span>{t('billing', 'billingPeriod')}</span>
                 </div>
                 <p className="font-bold text-sm text-gray-900">
-                  {detail.billingPeriod.startDate} to {detail.billingPeriod.endDate}
+                  {detail.billingPeriod.startDate} – {detail.billingPeriod.endDate}
                 </p>
                 <p className="text-gray-600">
-                  Cycle Type: <strong>{detail.billingPeriod.cycleType}</strong>
+                  {t('billing', 'cycleType')} <strong>{detail.billingPeriod.cycleType}</strong>
                 </p>
               </div>
             </div>
@@ -157,52 +158,52 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 print:hidden">
             <div className="light-panel p-5 rounded-xl space-y-2.5 text-xs">
               <h4 className="text-sm font-bold text-gray-900 pb-2 border-b border-gray-200">
-                Settlement Summary
+                {t('billing', 'settlementSummary')}
               </h4>
               <div className="flex justify-between">
-                <span className="text-gray-600">Gross Milk Amount</span>
+                <span className="text-gray-600">{t('billing', 'grossMilkValue')}</span>
                 <span className="font-mono font-bold text-gray-900">
                   {formatInr(detail.summary.grossMilkAmount)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Previous Feed Outstanding</span>
+                <span className="text-gray-600">{t('billing', 'previousFeedPending')}</span>
                 <span className="font-mono">{formatInr(detail.summary.previousFeedOutstanding)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Current Feed Sales</span>
+                <span className="text-gray-600">{t('billing', 'feedDeductionHistory')}</span>
                 <span className="font-mono">{formatInr(detail.summary.currentFeedSales)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Total Feed Outstanding</span>
+                <span className="text-gray-600">{t('billing', 'totalFeedCredit')}</span>
                 <span className="font-mono">{formatInr(detail.summary.totalFeedOutstanding)}</span>
               </div>
               <div className="flex justify-between text-rose-700 font-semibold">
-                <span>Feed Deduction</span>
+                <span>{t('billing', 'feedDeduction')}</span>
                 <span className="font-mono">-{formatInr(detail.summary.feedDeducted)}</span>
               </div>
               <div className="flex justify-between text-amber-700">
-                <span>Remaining Feed (Carry-Forward)</span>
+                <span>{t('billing', 'remainingFeedBalance')}</span>
                 <span className="font-mono">{formatInr(detail.summary.remainingFeed)}</span>
               </div>
               <div className="flex justify-between pt-1 border-t border-gray-100">
-                <span className="text-gray-600">Total Advance Outstanding</span>
+                <span className="text-gray-600">{t('billing', 'totalAdvancePending')}</span>
                 <span className="font-mono">{formatInr(detail.summary.totalAdvanceOutstanding)}</span>
               </div>
               <div className="flex justify-between text-rose-700 font-semibold">
-                <span>Advance Deduction</span>
+                <span>{t('billing', 'advanceDeduction')}</span>
                 <span className="font-mono">-{formatInr(detail.summary.advanceDeducted)}</span>
               </div>
               <div className="flex justify-between text-rose-800">
-                <span>Remaining Advance (Carry-Forward)</span>
+                <span>{t('billing', 'remainingAdvanceBalance')}</span>
                 <span className="font-mono">{formatInr(detail.summary.remainingAdvance)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-gray-200 font-bold text-rose-700">
-                <span>Total Deductions</span>
+                <span>{t('common', 'total')}</span>
                 <span className="font-mono">-{formatInr(detail.summary.totalDeductions)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-gray-300 text-sm font-extrabold text-emerald-700">
-                <span>FINAL PAYABLE</span>
+                <span>{t('billing', 'netPayable')}</span>
                 <span className="font-mono">{formatInr(detail.summary.netPayable)}</span>
               </div>
             </div>
@@ -210,28 +211,28 @@ export const SettlementDetailScreen: React.FC<SettlementDetailScreenProps> = ({
             <div className="light-panel p-5 rounded-xl space-y-2.5 text-xs self-start">
               <div className="flex items-center gap-2 pb-2 border-b border-gray-200">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <h4 className="text-sm font-bold text-gray-900">Finalization Information</h4>
+                <h4 className="text-sm font-bold text-gray-900">{t('billing', 'finalizationInfo')}</h4>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Settlement Reference</span>
+                <span className="text-gray-600">{t('billing', 'settlementRef')}</span>
                 <span className="font-mono font-bold text-gray-900">{detail.settlementNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Settlement ID</span>
+                <span className="text-gray-600">ID</span>
                 <span className="font-mono text-gray-700">{detail.settlementId}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Finalized At</span>
+                <span className="text-gray-600">{t('billing', 'settledAt')}</span>
                 <span className="font-medium text-gray-900">
                   {new Date(detail.finalizedAt).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Finalized By</span>
+                <span className="text-gray-600">{t('billing', 'settledBy')}</span>
                 <span className="font-mono text-gray-700">{detail.finalizedBy || '—'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Settlement Status</span>
+                <span className="text-gray-600">{t('common', 'status')}</span>
                 <span className="font-bold text-emerald-700">{detail.status}</span>
               </div>
             </div>

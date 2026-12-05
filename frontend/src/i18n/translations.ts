@@ -1,3 +1,9 @@
+import { commonTranslations, type CommonTranslations } from './modules/common';
+import { assistantTranslations, type AssistantTranslations } from './modules/assistant';
+import { rateChartTranslations, type RateChartTranslations } from './modules/rateChart';
+import { billingTranslations, type BillingTranslations } from './modules/billing';
+import { settingsTranslations, type SettingsTranslations } from './modules/dashboardExtra';
+
 export type Language = 'en' | 'hi' | 'mr';
 
 export interface Translations {
@@ -311,6 +317,11 @@ export interface Translations {
       errorToast: string;
       duplicateCodeToast: string;
     };
+    common: CommonTranslations;
+    assistant: AssistantTranslations;
+    rateChart: RateChartTranslations;
+    billing: BillingTranslations;
+    settings: SettingsTranslations;
   }
 
 export const translations: Record<Language, Translations> = {
@@ -625,6 +636,11 @@ export const translations: Record<Language, Translations> = {
       errorToast: 'Unable to register farmer',
       duplicateCodeToast: 'Customer code already exists. Please enter a different code.',
     },
+    common: commonTranslations.en,
+    assistant: assistantTranslations.en,
+    rateChart: rateChartTranslations.en,
+    billing: billingTranslations.en,
+    settings: settingsTranslations.en,
   },
   hi: {
     nav: {
@@ -937,6 +953,11 @@ export const translations: Record<Language, Translations> = {
       errorToast: 'किसान पंजीकृत करने में असमर्थ',
       duplicateCodeToast: 'किसान कोड पहले से मौजूद है। कृपया दूसरा कोड दर्ज करें।',
     },
+    common: commonTranslations.hi,
+    assistant: assistantTranslations.hi,
+    rateChart: rateChartTranslations.hi,
+    billing: billingTranslations.hi,
+    settings: settingsTranslations.hi,
   },
   mr: {
     nav: {
@@ -1249,5 +1270,10 @@ export const translations: Record<Language, Translations> = {
       errorToast: 'शेतकरी नोंदणी करू शकलो नाही',
       duplicateCodeToast: 'शेतकरी कोड आधीपासूनच अस्तित्वात आहे. कृपया वेगळा कोड टाका.',
     },
+    common: commonTranslations.mr,
+    assistant: assistantTranslations.mr,
+    rateChart: rateChartTranslations.mr,
+    billing: billingTranslations.mr,
+    settings: settingsTranslations.mr,
   },
 };

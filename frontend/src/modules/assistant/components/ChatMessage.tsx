@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bot, ChevronDown, ChevronUp, Mic, User } from 'lucide-react';
 import { useAssistantStore } from '../store/assistant.store';
+import { useTranslation } from '../../../store';
 import type { AssistantMessage } from '../types/assistant.types';
 import { formatMessageTime } from '../utils/messageFormatter';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -12,6 +13,7 @@ interface ChatMessageProps {
 }
 
 export function ChatMessage({ message }: ChatMessageProps) {
+  const { t } = useTranslation();
   const isUser = message.role === 'USER';
   const voiceOutputMode = useAssistantStore((s) => s.voiceOutputMode);
   const [showTranscriptInVoiceOnly, setShowTranscriptInVoiceOnly] = useState(false);
@@ -49,7 +51,7 @@ export function ChatMessage({ message }: ChatMessageProps) {
 
         {isVoiceOnlyCollapsed ? (
           <div className="text-[11px] text-gray-500 italic">
-            Voice response ready.
+            {t('assistant', 'voiceResponseReady')}
           </div>
         ) : isUser ? (
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
@@ -66,7 +68,7 @@ export function ChatMessage({ message }: ChatMessageProps) {
           message.metadata.isComplete === false &&
           (message.metadata.unavailableDomains?.length ?? 0) > 0 && (
             <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-              Partial response — unavailable right now:{' '}
+              {t('assistant', 'partialResponse')}{' '}
               <span className="font-semibold">
                 {message.metadata.unavailableDomains?.join(', ')}
               </span>
@@ -90,11 +92,11 @@ export function ChatMessage({ message }: ChatMessageProps) {
           >
             {showTranscriptInVoiceOnly ? (
               <>
-                <ChevronUp className="w-3 h-3" /> Hide transcript
+                <ChevronUp className="w-3 h-3" /> {t('assistant', 'hideTranscript')}
               </>
             ) : (
               <>
-                <ChevronDown className="w-3 h-3" /> Show transcript
+                <ChevronDown className="w-3 h-3" /> {t('assistant', 'showTranscript')}
               </>
             )}
           </button>
