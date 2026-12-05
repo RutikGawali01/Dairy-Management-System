@@ -12,6 +12,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -63,24 +65,60 @@ public class ToolExecutionEngine {
         this.meterRegistry = meterRegistry;
     }
 
+    public interface ToolProgressListener {
+        void onToolStarted(String toolName, String domain);
+        void onToolCompleted(ToolExecutionResult result);
+    }
+
     public List<ToolExecutionResult> executeBatch(
             List<AssistantMessage.ToolCall> toolCalls,
             ToolExecutionContext context,
             String executionPattern) {
+        return executeBatch(toolCalls, context, executionPattern, null);
+    }
+
+    public List<ToolExecutionResult> executeBatch(
+            List<AssistantMessage.ToolCall> toolCalls,
+            ToolExecutionContext context,
+            String executionPattern,
+            ToolProgressListener listener) {
         if (toolCalls == null || toolCalls.isEmpty()) {
             return List.of();
         }
         if (toolCalls.size() == 1) {
-            return List.of(executeSingle(toolCalls.get(0), context, executionPattern));
+            return List.of(executeSingle(toolCalls.get(0), context, executionPattern, listener));
         }
 
+        Semaphore batchConcurrency = new Semaphore(Math.max(1, properties.getMaxParallelTools()));
         List<CompletableFuture<ToolExecutionResult>> futures = new ArrayList<>(toolCalls.size());
         for (AssistantMessage.ToolCall call : toolCalls) {
-            CompletableFuture<ToolExecutionResult> future = CompletableFuture.supplyAsync(
-                    () -> executeSingle(call, context, "PARALLEL"),
-                    toolExecutor
-            );
-            futures.add(future);
+            try {
+                CompletableFuture<ToolExecutionResult> future = CompletableFuture.supplyAsync(() -> {
+                    boolean acquired = false;
+                    try {
+                        batchConcurrency.acquire();
+                        acquired = true;
+                        return executeSingle(call, context, "PARALLEL", listener);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return buildErrorResult(call, "unknown", ToolStatus.CANCELLED,
+                                "CANCELLED", "Tool execution was interrupted", false, 0, 0L);
+                    } finally {
+                        if (acquired) {
+                            batchConcurrency.release();
+                        }
+                    }
+                }, toolExecutor);
+                futures.add(future);
+            } catch (TaskRejectedException rejected) {
+                ToolExecutionResult rejRes = buildErrorResult(call, "unknown", ToolStatus.INTERNAL_ERROR,
+                        "QUEUE_SATURATED", "Tool execution queue saturated; please retry", true, 0, 0L);
+                context.recordToolFailure(rejRes.toolName(), ToolStatus.INTERNAL_ERROR);
+                if (listener != null) {
+                    listener.onToolCompleted(rejRes);
+                }
+                futures.add(CompletableFuture.completedFuture(rejRes));
+            }
         }
 
         List<ToolExecutionResult> results = new ArrayList<>(toolCalls.size());
@@ -88,17 +126,22 @@ public class ToolExecutionEngine {
                 properties.getBackendRequestTimeout().toMillis() * (1L + properties.getMaxRetryAttempts()) + 500L,
                 Math.max(200L, context.remainingTime().toMillis())
         ));
+        long batchDeadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(perBatchTimeoutMs);
 
         for (int i = 0; i < futures.size(); i++) {
             AssistantMessage.ToolCall call = toolCalls.get(i);
             CompletableFuture<ToolExecutionResult> future = futures.get(i);
+            long remainingMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(batchDeadlineNs - System.nanoTime()));
             try {
-                results.add(future.get(perBatchTimeoutMs, TimeUnit.MILLISECONDS));
+                results.add(future.get(remainingMs, TimeUnit.MILLISECONDS));
             } catch (TimeoutException ex) {
                 future.cancel(true);
                 ToolExecutionResult timeoutRes = buildErrorResult(call, "unknown", ToolStatus.TIMEOUT,
                         "TIMEOUT", "Tool execution timed out after " + perBatchTimeoutMs + " ms", true, 1, perBatchTimeoutMs);
                 context.recordToolFailure(timeoutRes.toolName(), ToolStatus.TIMEOUT);
+                if (listener != null) {
+                    listener.onToolCompleted(timeoutRes);
+                }
                 results.add(timeoutRes);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
@@ -106,11 +149,17 @@ public class ToolExecutionEngine {
                 ToolExecutionResult cancelRes = buildErrorResult(call, "unknown", ToolStatus.CANCELLED,
                         "CANCELLED", "Tool execution was interrupted", false, 1, 0L);
                 context.recordToolFailure(cancelRes.toolName(), ToolStatus.CANCELLED);
+                if (listener != null) {
+                    listener.onToolCompleted(cancelRes);
+                }
                 results.add(cancelRes);
             } catch (Exception ex) {
                 ToolExecutionResult errRes = buildErrorResult(call, "unknown", ToolStatus.INTERNAL_ERROR,
                         "EXECUTION_ERROR", "Tool execution failed: " + ex.getMessage(), false, 1, 0L);
                 context.recordToolFailure(errRes.toolName(), ToolStatus.INTERNAL_ERROR);
+                if (listener != null) {
+                    listener.onToolCompleted(errRes);
+                }
                 results.add(errRes);
             }
         }
@@ -121,6 +170,14 @@ public class ToolExecutionEngine {
             AssistantMessage.ToolCall toolCall,
             ToolExecutionContext context,
             String pattern) {
+        return executeSingle(toolCall, context, pattern, null);
+    }
+
+    public ToolExecutionResult executeSingle(
+            AssistantMessage.ToolCall toolCall,
+            ToolExecutionContext context,
+            String pattern,
+            ToolProgressListener listener) {
         long startNs = System.nanoTime();
         String toolName = toolCall != null && toolCall.name() != null ? toolCall.name().trim() : "";
 
@@ -190,10 +247,18 @@ public class ToolExecutionEngine {
         }
 
         if (!context.getBudget().tryReserveLogicalCall()) {
-            return recordAndReturn(context, pattern, buildErrorResult(
+            ToolExecutionResult budgetErr = recordAndReturn(context, pattern, buildErrorResult(
                     toolCall, domain, ToolStatus.EXECUTION_LIMIT_REACHED, "BUDGET_EXCEEDED",
                     "Maximum tool-call budget (" + context.getBudget().getMaxLogicalToolCalls() + ") reached for this request",
                     false, 0, elapsedMs(startNs)));
+            if (listener != null) {
+                listener.onToolCompleted(budgetErr);
+            }
+            return budgetErr;
+        }
+
+        if (listener != null) {
+            listener.onToolStarted(toolName, domain);
         }
 
         int maxAttempts = definition.metadata().retryEligible() ? 1 + properties.getMaxRetryAttempts() : 1;
@@ -243,7 +308,11 @@ public class ToolExecutionEngine {
                             null
                     );
                     context.cacheSuccessfulResult(fingerprint, success);
-                    return recordAndReturn(context, pattern, success);
+                    ToolExecutionResult recorded = recordAndReturn(context, pattern, success);
+                    if (listener != null) {
+                        listener.onToolCompleted(recorded);
+                    }
+                    return recorded;
                 }
 
                 lastErrorMessage = lastResult != null && lastResult.error() != null
@@ -266,9 +335,13 @@ public class ToolExecutionEngine {
 
         ToolStatus errorStatus = mapCategoryToStatus(lastErrorCategory);
         context.recordToolFailure(toolName, errorStatus);
-        return recordAndReturn(context, pattern, buildErrorResult(
+        ToolExecutionResult failed = recordAndReturn(context, pattern, buildErrorResult(
                 toolCall, domain, errorStatus, lastErrorCategory, lastErrorMessage,
                 isTransientCategory(lastErrorCategory), attempts, elapsedMs(startNs)));
+        if (listener != null) {
+            listener.onToolCompleted(failed);
+        }
+        return failed;
     }
 
     private ToolResult invokeWithContext(ToolDefinition definition, String normalizedArgs, ToolExecutionContext context)

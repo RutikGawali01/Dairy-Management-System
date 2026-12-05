@@ -28,15 +28,12 @@ public class AnalyticsTools {
         this.executionHelper = executionHelper;
     }
 
-    @Tool(description = """
-            Retrieve daily milk collection trends (entries, litres, amount, average fat/SNF per day)
-            for a specified date range in YYYY-MM-DD format.
-            """)
+    @Tool(description = "Daily milk collection trends (entries, litres, amount, avg fat/SNF) for a date range.")
     public ToolResult getCollectionTrends(
-            @ToolParam(description = "Start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "End date in YYYY-MM-DD format", required = false) String endDate,
-            @ToolParam(description = "Page number starting at 1", required = false) Integer page,
-            @ToolParam(description = "Page size between 1 and 100", required = false) Integer limit) {
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate,
+            @ToolParam(description = "Page >= 1", required = false) Integer page,
+            @ToolParam(description = "Limit 1-100", required = false) Integer limit) {
         return executionHelper.execute(DOMAIN, "getCollectionTrends", ALLOWED_ROLES, tenantId -> {
             ToolValidation.validateDateRange(startDate, endDate);
             int p = ToolValidation.normalizePage(page);
@@ -45,51 +42,42 @@ public class AnalyticsTools {
         });
     }
 
-    @Tool(description = """
-            Retrieve expense and outflow breakdown across categories for a date range in YYYY-MM-DD format.
-            """)
+    @Tool(description = "Expense and outflow breakdown by category for a date range.")
     public ToolResult getExpenseAnalysis(
-            @ToolParam(description = "Start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "End date in YYYY-MM-DD format", required = false) String endDate) {
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate) {
         return executionHelper.execute(DOMAIN, "getExpenseAnalysis", ALLOWED_ROLES, tenantId -> {
             ToolValidation.validateDateRange(startDate, endDate);
             return backendClient.getExpenseSummary(tenantId, startDate, endDate);
         });
     }
 
-    @Tool(description = """
-            Retrieve milk collection procurement summary within a date range (YYYY-MM-DD).
-            Note: milk collection amount is procurement cost, not dairy sales revenue.
-            """)
+    @Tool(description = "Milk collection procurement summary (cost, not dairy sales revenue) for a date range.")
     public ToolResult getCollectionRevenueSummary(
-            @ToolParam(description = "Start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "End date in YYYY-MM-DD format", required = false) String endDate) {
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate) {
         return executionHelper.execute(DOMAIN, "getCollectionRevenueSummary", ALLOWED_ROLES, tenantId -> {
             ToolValidation.validateDateRange(startDate, endDate);
             return backendClient.getCollectionSummary(tenantId, startDate, endDate, 1, 20);
         });
     }
 
-    @Tool(description = """
-            PREFERRED for cross-module farmer questions: find and rank farmers by milk collection,
-            outstanding feed credit, outstanding advances, and pending payments in a single aggregated query.
-            Use this instead of calling per-farmer tools repeatedly.
-            """)
+    @Tool(description = "PREFERRED cross-module farmer query: filter/rank farmers by milk collection, feed credit, advances, and pending payments.")
     public ToolResult getFarmerOutstandingSummary(
-            @ToolParam(description = "Optional farmer ID", required = false) String farmerId,
-            @ToolParam(description = "Optional numeric farmer code", required = false) Integer farmerCode,
-            @ToolParam(description = "Period start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "Period end date in YYYY-MM-DD format", required = false) String endDate,
-            @ToolParam(description = "Filter farmers with milk collection in period", required = false) Boolean hasMilkCollection,
-            @ToolParam(description = "Filter farmers with current outstanding feed credit", required = false) Boolean hasOutstandingFeed,
-            @ToolParam(description = "Filter farmers with current outstanding advances", required = false) Boolean hasOutstandingAdvance,
-            @ToolParam(description = "Filter farmers with unsettled pending milk payments", required = false) Boolean hasPendingPayment,
-            @ToolParam(description = "Filter farmers who purchased feed on credit during period", required = false) Boolean purchasedFeedOnCreditInPeriod,
-            @ToolParam(description = "Optional milk type filter: COW or BUFFALO", required = false) String milkType,
-            @ToolParam(description = "Sort field: milkQuantity, milkCollectionAmount, feedOutstanding, advanceOutstanding, pendingPayment, farmerCode, farmerName", required = false) String sortBy,
-            @ToolParam(description = "Sort order: asc or desc", required = false) String sortOrder,
-            @ToolParam(description = "Page number starting at 1", required = false) Integer page,
-            @ToolParam(description = "Page size between 1 and 100", required = false) Integer limit) {
+            @ToolParam(description = "Farmer ID", required = false) String farmerId,
+            @ToolParam(description = "Numeric farmer code", required = false) Integer farmerCode,
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate,
+            @ToolParam(description = "Has milk in period", required = false) Boolean hasMilkCollection,
+            @ToolParam(description = "Has feed credit", required = false) Boolean hasOutstandingFeed,
+            @ToolParam(description = "Has advance balance", required = false) Boolean hasOutstandingAdvance,
+            @ToolParam(description = "Has pending payment", required = false) Boolean hasPendingPayment,
+            @ToolParam(description = "Bought feed on credit in period", required = false) Boolean purchasedFeedOnCreditInPeriod,
+            @ToolParam(description = "COW or BUFFALO", required = false) String milkType,
+            @ToolParam(description = "Sort: milkQuantity|milkCollectionAmount|feedOutstanding|advanceOutstanding|pendingPayment|farmerCode|farmerName", required = false) String sortBy,
+            @ToolParam(description = "asc or desc", required = false) String sortOrder,
+            @ToolParam(description = "Page >= 1", required = false) Integer page,
+            @ToolParam(description = "Limit 1-100", required = false) Integer limit) {
         return executionHelper.execute(DOMAIN, "getFarmerOutstandingSummary", ALLOWED_ROLES, tenantId -> {
             ToolValidation.validateDateRange(startDate, endDate);
             String normalizedMilkType = validateOptionalMilkType(milkType);
@@ -106,15 +94,12 @@ public class AnalyticsTools {
         });
     }
 
-    @Tool(description = """
-            PREFERRED for a single farmer's consolidated financial summary (milk procurement, feed purchases,
-            outstanding feed credit, advances issued, outstanding advance balance, finalized settlements, and pending payment).
-            """)
+    @Tool(description = "PREFERRED single-farmer consolidated summary: milk, feed, advances, settlements, and pending payment.")
     public ToolResult getFarmerBusinessSummary(
             @ToolParam(description = "Farmer ID", required = false) String farmerId,
-            @ToolParam(description = "Numeric farmer code (e.g. 101)", required = false) Integer farmerCode,
-            @ToolParam(description = "Start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "End date in YYYY-MM-DD format", required = false) String endDate) {
+            @ToolParam(description = "Farmer code (e.g. 101)", required = false) Integer farmerCode,
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate) {
         return executionHelper.execute(DOMAIN, "getFarmerBusinessSummary", ALLOWED_ROLES, tenantId -> {
             if (!StringUtils.hasText(farmerId) && farmerCode == null) {
                 throw new IllegalArgumentException("Either farmerId or farmerCode is required");
@@ -124,28 +109,22 @@ public class AnalyticsTools {
         });
     }
 
-    @Tool(description = """
-            PREFERRED for overall dairy business summary over a date range: milk collection totals,
-            active supplying farmers, feed sales, feed purchases, finalized settlements, and current outstanding balances.
-            """)
+    @Tool(description = "PREFERRED overall dairy business summary (milk, active farmers, feed, settlements, current balances) for a date range.")
     public ToolResult getBusinessOverview(
-            @ToolParam(description = "Start date in YYYY-MM-DD format", required = false) String startDate,
-            @ToolParam(description = "End date in YYYY-MM-DD format", required = false) String endDate) {
+            @ToolParam(description = "Start date (YYYY-MM-DD)", required = false) String startDate,
+            @ToolParam(description = "End date (YYYY-MM-DD)", required = false) String endDate) {
         return executionHelper.execute(DOMAIN, "getBusinessOverview", ALLOWED_ROLES, tenantId -> {
             ToolValidation.validateDateRange(startDate, endDate);
             return backendClient.getBusinessOverview(tenantId, startDate, endDate);
         });
     }
 
-    @Tool(description = """
-            PREFERRED for comparing two business periods (e.g., this month vs last month) with backend-computed
-            deltas and percentage changes. All 4 dates must be in YYYY-MM-DD format.
-            """)
+    @Tool(description = "PREFERRED period comparison (e.g. this month vs last month) with backend deltas and % changes.")
     public ToolResult compareBusinessPeriods(
-            @ToolParam(description = "Current period start date (YYYY-MM-DD)") String currentStartDate,
-            @ToolParam(description = "Current period end date (YYYY-MM-DD)") String currentEndDate,
-            @ToolParam(description = "Previous period start date (YYYY-MM-DD)") String previousStartDate,
-            @ToolParam(description = "Previous period end date (YYYY-MM-DD)") String previousEndDate) {
+            @ToolParam(description = "Current start (YYYY-MM-DD)") String currentStartDate,
+            @ToolParam(description = "Current end (YYYY-MM-DD)") String currentEndDate,
+            @ToolParam(description = "Previous start (YYYY-MM-DD)") String previousStartDate,
+            @ToolParam(description = "Previous end (YYYY-MM-DD)") String previousEndDate) {
         return executionHelper.execute(DOMAIN, "compareBusinessPeriods", ALLOWED_ROLES, tenantId -> {
             String cs = ToolValidation.requireNonBlank(currentStartDate, "currentStartDate");
             String ce = ToolValidation.requireNonBlank(currentEndDate, "currentEndDate");

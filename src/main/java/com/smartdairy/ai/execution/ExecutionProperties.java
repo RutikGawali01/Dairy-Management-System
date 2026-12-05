@@ -16,6 +16,7 @@ public class ExecutionProperties {
     private Duration overallTimeout = Duration.ofSeconds(30);
     private int maxRetryAttempts = 1;
     private int maxDetailedRecords = 100;
+    private int aiPromptMaxRecords = 25;
     private int maxParallelTools = 4;
     private int maxResultBytes = 16384;
     private int rateLimitPerMinute = 30;
@@ -55,6 +56,14 @@ public class ExecutionProperties {
 
     public int getMaxRetryAttempts() {
         return maxRetryAttempts;
+    }
+
+    public int getAiPromptMaxRecords() {
+        return aiPromptMaxRecords;
+    }
+
+    public void setAiPromptMaxRecords(int aiPromptMaxRecords) {
+        this.aiPromptMaxRecords = Math.max(1, Math.min(100, aiPromptMaxRecords));
     }
 
     public void setMaxRetryAttempts(int maxRetryAttempts) {

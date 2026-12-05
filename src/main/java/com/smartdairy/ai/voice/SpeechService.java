@@ -1,10 +1,13 @@
 package com.smartdairy.ai.voice;
 
+import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.ResourceNotFoundException;
+import com.smartdairy.ai.usage.ProviderUsageService;
 import com.smartdairy.ai.voice.dto.SpeechResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -33,6 +36,12 @@ public class SpeechService {
     private final int maxInputChars;
     private final int maxAudioBytes;
     private final Semaphore concurrencyLimiter;
+    private ProviderUsageService providerUsageService;
+
+    @Autowired(required = false)
+    public void setProviderUsageService(ProviderUsageService providerUsageService) {
+        this.providerUsageService = providerUsageService;
+    }
 
     public SpeechService(
             TextToSpeechClient ttsClient,
@@ -98,7 +107,14 @@ public class SpeechService {
             throw new AiServiceException("Speech generation is busy. Please try again shortly.");
         }
         try {
+            long ttsStartNs = System.nanoTime();
             byte[] audioBytes = ttsClient.synthesize(spokenText, resolvedLang, resolvedVoice);
+            long ttsMs = (System.nanoTime() - ttsStartNs) / 1_000_000L;
+            if (providerUsageService != null) {
+                providerUsageService.recordTtsUsage(
+                        TenantContext.getRequestId(), dairyId, "tts", resolvedVoice, 1,
+                        audioBytes != null && audioBytes.length > 0, spokenText.length(), ttsMs);
+            }
             if (audioBytes == null || audioBytes.length == 0 || audioBytes.length > maxAudioBytes) {
                 throw new AiServiceException("Generated audio failed size/format validation");
             }

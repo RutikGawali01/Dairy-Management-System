@@ -6,6 +6,8 @@ import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.dto.ConversationDetailDto;
 import com.smartdairy.ai.dto.ConversationSummaryDto;
 import com.smartdairy.ai.dto.UpdateConversationRequest;
+import com.smartdairy.ai.execution.ExecutionProperties;
+import com.smartdairy.ai.execution.SafeSseStreamWriter;
 import com.smartdairy.ai.service.AssistantService;
 import com.smartdairy.ai.service.ConversationService;
 import com.smartdairy.ai.voice.AudioCacheService;
@@ -14,12 +16,15 @@ import com.smartdairy.ai.voice.VoiceAssistantService;
 import com.smartdairy.ai.voice.dto.SpeechRequest;
 import com.smartdairy.ai.voice.dto.SpeechResponse;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -47,6 +52,7 @@ public class AssistantController {
     private final ConversationService conversationService;
     private final VoiceAssistantService voiceAssistantService;
     private final SpeechService speechService;
+    private ExecutionProperties executionProperties;
 
     public AssistantController(AssistantService assistantService,
                                ConversationService conversationService,
@@ -56,6 +62,11 @@ public class AssistantController {
         this.conversationService = conversationService;
         this.voiceAssistantService = voiceAssistantService;
         this.speechService = speechService;
+    }
+
+    @Autowired(required = false)
+    public void setExecutionProperties(ExecutionProperties executionProperties) {
+        this.executionProperties = executionProperties;
     }
 
     @PostMapping(value = "/voice", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -122,6 +133,42 @@ public class AssistantController {
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"response.mp3\"")
                 .body(audio.bytes());
+    }
+
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(
+            @RequestHeader(value = "X-DAIRY-ID", required = false) String headerDairyId,
+            @RequestHeader(value = "X-USER-ID", required = false) String headerUserId,
+            @RequestHeader(value = "X-USER-ROLE", required = false) String headerRole,
+            @RequestHeader(value = "X-Request-ID", required = false) String requestId,
+            @Valid @RequestBody AssistantRequest request,
+            HttpServletResponse servletResponse) {
+        String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
+        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        String dairyId = StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId();
+        String userId = StringUtils.hasText(headerUserId) ? headerUserId : request.userId();
+
+        servletResponse.setHeader("X-Request-ID", resolvedRequestId);
+        servletResponse.setHeader("X-Accel-Buffering", "no");
+        servletResponse.setHeader("Cache-Control", "no-cache, no-transform");
+
+        long timeoutMs = executionProperties != null
+                ? executionProperties.getOverallTimeout().toMillis() + 2000L
+                : 32_000L;
+        SseEmitter emitter = new SseEmitter(timeoutMs);
+        SafeSseStreamWriter writer = new SafeSseStreamWriter(emitter, resolvedRequestId);
+
+        AssistantRequest resolved = new AssistantRequest(
+                request.message(),
+                dairyId,
+                request.conversationId(),
+                userId,
+                request.voiceOutputMode(),
+                request.language(),
+                request.voice()
+        );
+        assistantService.chatStream(resolved, writer, resolvedRole, resolvedRequestId);
+        return emitter;
     }
 
     @PostMapping("/chat")

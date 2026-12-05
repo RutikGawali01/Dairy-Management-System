@@ -2,6 +2,7 @@ package com.smartdairy.ai.config;
 
 import com.smartdairy.ai.execution.ExecutionProperties;
 import com.smartdairy.ai.service.JpaChatMemoryRepository;
+import com.smartdairy.ai.usage.ProviderPricingProperties;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
@@ -20,7 +21,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * Core Spring AI, ChatMemory, bounded tool executor, and HTTP client configuration.
  */
 @Configuration
-@EnableConfigurationProperties(ExecutionProperties.class)
+@EnableConfigurationProperties({ExecutionProperties.class, ProviderPricingProperties.class})
 public class AiConfig {
 
     @Bean

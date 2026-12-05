@@ -9,6 +9,7 @@ import com.smartdairy.ai.context.TemporalResolver;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.dto.AssistantResponseType;
+import com.smartdairy.ai.dto.AssistantStreamEvent;
 import com.smartdairy.ai.entity.AiConversationEntity;
 import com.smartdairy.ai.exception.AiServiceException;
 import com.smartdairy.ai.exception.AiTimeoutException;
@@ -16,6 +17,8 @@ import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.execution.ExecutionProperties;
 import com.smartdairy.ai.execution.RequestLatencyTracker;
 import com.smartdairy.ai.execution.ResponseAssembler;
+import com.smartdairy.ai.execution.SafeSseStreamWriter;
+import com.smartdairy.ai.usage.ProviderUsageService;
 import com.smartdairy.ai.execution.ToolExecutionBudget;
 import com.smartdairy.ai.execution.ToolExecutionContext;
 import com.smartdairy.ai.execution.ToolExecutionEngine;
@@ -78,6 +81,8 @@ public class AssistantService {
     private final ContextResolver contextResolver;
     private final ResponseAssembler responseAssembler;
     private final ChatMemory chatMemory;
+    private ProviderUsageService providerUsageService;
+    private String configuredModel = "openrouter/free";
     private final SystemPromptTemplate systemPromptTemplate;
 
     public AssistantService(ChatClient chatClient,
@@ -154,10 +159,35 @@ public class AssistantService {
     public CompletableFuture<AssistantResponse> chat(AssistantRequest request) {
         String capturedRole = TenantContext.getRole();
         String capturedRequestId = TenantContext.getRequestId();
-        return CompletableFuture.supplyAsync(() -> executeChat(request, capturedRole, capturedRequestId));
+        return CompletableFuture.supplyAsync(() -> executeChat(request, capturedRole, capturedRequestId, null));
     }
 
-    private AssistantResponse executeChat(AssistantRequest request, String capturedRole, String capturedRequestId) {
+    public void chatStream(
+            AssistantRequest request,
+            SafeSseStreamWriter writer,
+            String capturedRole,
+            String capturedRequestId) {
+        CompletableFuture.runAsync(() -> {
+            try {
+                executeChat(request, capturedRole, capturedRequestId, writer);
+            } catch (Exception ex) {
+                log.warn("Streaming assistant error for requestId={}: {}", capturedRequestId, ex.getMessage());
+                String code = (ex instanceof AiTimeoutException || ex instanceof TimeoutException || ex instanceof SocketTimeoutException)
+                        ? "ASSISTANT_TIMEOUT"
+                        : "ASSISTANT_ERROR";
+                String msg = "ASSISTANT_TIMEOUT".equals(code)
+                        ? "The request could not be completed in time."
+                        : "Unable to complete your request right now. Please try again.";
+                writer.emitTerminalError(code, msg);
+            }
+        });
+    }
+
+    private AssistantResponse executeChat(
+            AssistantRequest request,
+            String capturedRole,
+            String capturedRequestId,
+            SafeSseStreamWriter streamWriter) {
         String dairyId = StringUtils.hasText(request.tenantId()) ? request.tenantId().trim() : "default";
         String userId = StringUtils.hasText(request.userId()) ? request.userId().trim() : TenantContext.DEFAULT_USER_ID;
         String role = StringUtils.hasText(capturedRole) ? capturedRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
@@ -175,6 +205,11 @@ public class AssistantService {
                 request.message()
         );
 
+        if (streamWriter != null) {
+            streamWriter.sendEvent(AssistantStreamEvent.requestAccepted(requestId, conversation.getId()));
+            latency.markFirstProgress();
+        }
+
         ConversationContext previousContext = contextStore != null
                 ? contextStore.load(conversation, dairyId, userId)
                 : ConversationContext.empty(conversation.getId(), userId, dairyId);
@@ -185,6 +220,13 @@ public class AssistantService {
                 ResponseAssembler.AssembledOutcome clarification = responseAssembler.assemble(null, List.of(), resolution);
                 SpeechResponse speech = generateSpeechIfRequested(request, clarification.message(), dairyId, userId, latency);
                 logLatencyBreakdown(requestId, latency, clarification.message());
+                if (streamWriter != null) {
+                    emitValidatedStreamOutcome(
+                            streamWriter, requestId, conversation.getId(),
+                            clarification.message(), clarification.status(),
+                            AssistantResponseType.TEXT, null, speech, clarification.metadata(), latency
+                    );
+                }
                 return AssistantResponse.withMetadata(
                         clarification.status(),
                         clarification.message(),
@@ -257,6 +299,9 @@ public class AssistantService {
             recordLlmLatency(latency, response, initialLlmStartNs, true);
 
             while (response != null && response.hasToolCalls()) {
+                if (streamWriter != null && streamWriter.isCancelled()) {
+                    break;
+                }
                 if (!budget.tryAdvanceReasoningRound() || execContext.remainingTime().toMillis() <= 1000L) {
                     log.warn("Stopping tool-calling loop for requestId={} (rounds={}/{}, remainingMs={})",
                             requestId, budget.getReasoningRounds(), budget.getMaxReasoningRounds(),
@@ -277,7 +322,21 @@ public class AssistantService {
                         : (budget.getReasoningRounds() > 1 ? "SEQUENTIAL_OR_CONDITIONAL" : "SINGLE");
 
                 long batchStartNs = System.nanoTime();
-                List<ToolExecutionResult> results = toolExecutionEngine.executeBatch(toolCalls, execContext, pattern);
+                ToolExecutionEngine.ToolProgressListener progressListener = streamWriter != null
+                        ? new ToolExecutionEngine.ToolProgressListener() {
+                            @Override
+                            public void onToolStarted(String toolName, String domain) {
+                                streamWriter.sendEvent(AssistantStreamEvent.toolStarted(requestId, domain));
+                            }
+
+                            @Override
+                            public void onToolCompleted(ToolExecutionResult result) {
+                                String safeStatus = result.status() != null ? result.status().name() : "UNKNOWN";
+                                streamWriter.sendEvent(AssistantStreamEvent.toolCompleted(requestId, result.domain(), safeStatus));
+                            }
+                        }
+                        : null;
+                List<ToolExecutionResult> results = toolExecutionEngine.executeBatch(toolCalls, execContext, pattern, progressListener);
                 long batchWallMs = (System.nanoTime() - batchStartNs) / 1_000_000L;
                 latency.recordToolBatch(pattern, batchWallMs, results);
                 allToolResults.addAll(results);
@@ -336,6 +395,13 @@ public class AssistantService {
                     : AssistantResponseType.TEXT;
             var responseData = (lastTool != null && lastTool.success()) ? lastTool.data() : null;
             SpeechResponse speech = generateSpeechIfRequested(request, assembled.message(), dairyId, userId, latency);
+            if (streamWriter != null) {
+                emitValidatedStreamOutcome(
+                        streamWriter, requestId, conversation.getId(),
+                        assembled.message(), assembled.status(),
+                        responseType, responseData, speech, assembled.metadata(), latency
+                );
+            }
             logLatencyBreakdown(requestId, latency, assembled.message());
 
             return AssistantResponse.withMetadata(
@@ -396,14 +462,26 @@ public class AssistantService {
         return null;
     }
 
+    @Autowired(required = false)
+    public void setProviderUsageService(ProviderUsageService providerUsageService) {
+        this.providerUsageService = providerUsageService;
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.chat.options.model:openrouter/free}")
+    public void setConfiguredModel(String configuredModel) {
+        if (StringUtils.hasText(configuredModel)) {
+            this.configuredModel = configuredModel;
+        }
+    }
+
     private void recordLlmLatency(
             RequestLatencyTracker latency,
             ChatResponse response,
             long startNs,
             boolean isInitial) {
         long durationMs = (System.nanoTime() - startNs) / 1_000_000L;
-        long inTokens = 0L;
-        long outTokens = 0L;
+        Long inTokens = null;
+        Long outTokens = null;
         if (response != null && response.getMetadata() != null && response.getMetadata().getUsage() != null) {
             var usage = response.getMetadata().getUsage();
             if (usage.getPromptTokens() != null) {
@@ -413,7 +491,68 @@ public class AssistantService {
                 outTokens = usage.getCompletionTokens().longValue();
             }
         }
-        latency.recordLlmCall(durationMs, isInitial, inTokens, outTokens);
+        latency.recordLlmCall(durationMs, isInitial, inTokens != null ? inTokens : 0L, outTokens != null ? outTokens : 0L);
+        if (providerUsageService != null) {
+            int attemptNum = latency.getLlmCallCount();
+            providerUsageService.recordLlmUsage(
+                    latency.getRequestId(),
+                    TenantContext.getTenantId(),
+                    "openrouter",
+                    configuredModel,
+                    attemptNum,
+                    response != null,
+                    inTokens,
+                    null,
+                    outTokens,
+                    durationMs
+            );
+        }
+    }
+
+    private void emitValidatedStreamOutcome(
+            SafeSseStreamWriter writer,
+            String requestId,
+            String conversationId,
+            String message,
+            String status,
+            AssistantResponseType responseType,
+            com.fasterxml.jackson.databind.JsonNode responseData,
+            SpeechResponse speech,
+            AssistantResponse.ResponseMetadata metadata,
+            RequestLatencyTracker latency) {
+        if (writer.isCancelled()) {
+            return;
+        }
+        if (StringUtils.hasText(message)) {
+            int chunkSize = 96;
+            int len = message.length();
+            for (int i = 0; i < len; i += chunkSize) {
+                if (writer.isCancelled()) {
+                    return;
+                }
+                int end = Math.min(len, i + chunkSize);
+                if (end < len) {
+                    int spaceIdx = message.lastIndexOf(' ', end);
+                    if (spaceIdx > i + 24) {
+                        end = spaceIdx + 1;
+                    }
+                }
+                latency.markFirstTextDelta();
+                writer.sendEvent(AssistantStreamEvent.textDelta(requestId, message.substring(i, end)));
+            }
+        }
+        if (responseData != null && responseType != null && responseType != AssistantResponseType.TEXT) {
+            writer.sendEvent(AssistantStreamEvent.contentBlock(requestId, responseType.name(), responseData));
+        }
+        boolean isComplete = metadata == null || metadata.isComplete();
+        writer.completeWith(AssistantStreamEvent.responseCompleted(
+                requestId,
+                conversationId,
+                status,
+                isComplete,
+                speech,
+                metadata
+        ));
     }
 
     private void logLatencyBreakdown(

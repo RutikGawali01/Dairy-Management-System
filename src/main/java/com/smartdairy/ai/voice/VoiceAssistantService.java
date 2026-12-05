@@ -4,6 +4,8 @@ import com.smartdairy.ai.client.TenantContext;
 import com.smartdairy.ai.dto.AssistantRequest;
 import com.smartdairy.ai.dto.AssistantResponse;
 import com.smartdairy.ai.service.AssistantService;
+import com.smartdairy.ai.usage.ProviderUsageService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.smartdairy.ai.voice.dto.TranscriptionResult;
 import com.smartdairy.ai.voice.dto.VoiceAssistantResponse;
 import com.smartdairy.ai.voice.dto.VoiceOutputMode;
@@ -30,6 +32,12 @@ public class VoiceAssistantService {
     private final TranscriptProcessor transcriptProcessor;
     private final AssistantService assistantService;
     private final double minConfidence;
+    private ProviderUsageService providerUsageService;
+
+    @Autowired(required = false)
+    public void setProviderUsageService(ProviderUsageService providerUsageService) {
+        this.providerUsageService = providerUsageService;
+    }
 
     public VoiceAssistantService(
             AudioValidationService audioValidationService,
@@ -65,6 +73,10 @@ public class VoiceAssistantService {
                 languageHint
         );
         long sttMs = (System.nanoTime() - sttStartNs) / 1_000_000L;
+        if (providerUsageService != null) {
+            providerUsageService.recordSttUsage(
+                    requestId, dairyId, "groq", "whisper-large-v3-turbo", 1, true, null, sttMs);
+        }
 
         TranscriptProcessor.ProcessedTranscript processed =
                 transcriptProcessor.process(transcription.text(), dairyId);

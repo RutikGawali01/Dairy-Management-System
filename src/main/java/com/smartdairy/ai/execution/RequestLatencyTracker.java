@@ -21,6 +21,8 @@ public final class RequestLatencyTracker {
     private final AtomicLong finalLlmMs = new AtomicLong(-1L);
     private final AtomicLong additionalLlmMs = new AtomicLong(0L);
     private final AtomicLong ttsMs = new AtomicLong(-1L);
+    private final AtomicLong timeToFirstProgressMs = new AtomicLong(-1L);
+    private final AtomicLong timeToFirstTextDeltaMs = new AtomicLong(-1L);
     private final AtomicInteger llmCalls = new AtomicInteger(0);
     private final AtomicLong inputTokens = new AtomicLong(0L);
     private final AtomicLong outputTokens = new AtomicLong(0L);
@@ -33,6 +35,10 @@ public final class RequestLatencyTracker {
 
     public String getRequestId() {
         return requestId;
+    }
+
+    public int getLlmCallCount() {
+        return llmCalls.get();
     }
 
     public void setSttMs(long durationMs) {
@@ -91,6 +97,14 @@ public final class RequestLatencyTracker {
 
     public void setTtsMs(long durationMs) {
         this.ttsMs.set(Math.max(0L, durationMs));
+    }
+
+    public void markFirstProgress() {
+        timeToFirstProgressMs.compareAndSet(-1L, elapsedTotalMs());
+    }
+
+    public void markFirstTextDelta() {
+        timeToFirstTextDeltaMs.compareAndSet(-1L, elapsedTotalMs());
     }
 
     public long elapsedTotalMs() {
@@ -156,6 +170,12 @@ public final class RequestLatencyTracker {
         }
         if (ttsMs.get() >= 0L) {
             map.put("ttsMs", ttsMs.get());
+        }
+        if (timeToFirstProgressMs.get() >= 0L) {
+            map.put("timeToFirstProgressMs", timeToFirstProgressMs.get());
+        }
+        if (timeToFirstTextDeltaMs.get() >= 0L) {
+            map.put("timeToFirstTextDeltaMs", timeToFirstTextDeltaMs.get());
         }
         map.put("responsePayloadBytes", Math.max(0, responsePayloadBytes));
         return map;

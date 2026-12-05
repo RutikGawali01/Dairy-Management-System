@@ -117,6 +117,7 @@ public class DairyBackendClient {
                 .build());
     }
 
+    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "backendFallback")
     public String getFarmerOutstandingSummary(
             String adminId,
             String farmerId,
@@ -155,6 +156,7 @@ public class DairyBackendClient {
         });
     }
 
+    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "backendFallback")
     public String getFarmerBusinessSummary(
             String adminId,
             String farmerId,
@@ -171,6 +173,7 @@ public class DairyBackendClient {
         });
     }
 
+    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "backendFallback")
     public String getBusinessOverview(String adminId, String startDate, String endDate) {
         return executeGet(adminId, uri -> {
             UriBuilder builder = uri.path("/api/ai/analytics/business-overview");
@@ -180,6 +183,7 @@ public class DairyBackendClient {
         });
     }
 
+    @CircuitBreaker(name = "dairyBackend", fallbackMethod = "backendFallback")
     public String compareBusinessPeriods(
             String adminId,
             String currentStartDate,
