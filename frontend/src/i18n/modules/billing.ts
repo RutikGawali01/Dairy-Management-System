@@ -231,3 +231,4 @@ export const billingTranslations: Record<Language, BillingTranslations> = {
     totalAdvancePending: 'थकीत अॅडव्हान्स',
   },
 };
+

@@ -127,3 +127,4 @@ export const settingsTranslations: Record<Language, SettingsTranslations> = {
     profileRequiredError: 'मालकाचे नाव, मोबाईल नंबर आणि डेअरीचे नाव आवश्यक आहे.',
   },
 };
+

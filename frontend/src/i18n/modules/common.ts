@@ -183,3 +183,4 @@ export const commonTranslations: Record<Language, CommonTranslations> = {
     unknownError: 'अज्ञात त्रुटी',
   },
 };
+

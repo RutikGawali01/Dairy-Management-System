@@ -203,3 +203,4 @@ export const assistantTranslations: Record<Language, AssistantTranslations> = {
     clickPlayToResume: 'पुढे ऐकण्यासाठी Play दाबा.',
   },
 };
+
