@@ -117,11 +117,37 @@ export interface VoiceDraft {
   transcript?: string;
 }
 
+export type AssistantStreamEventType =
+  | 'REQUEST_ACCEPTED'
+  | 'TOOL_STARTED'
+  | 'TOOL_COMPLETED'
+  | 'TEXT_DELTA'
+  | 'CONTENT_BLOCK'
+  | 'RESPONSE_COMPLETED'
+  | 'ERROR';
+
+export interface AssistantStreamEvent {
+  requestId?: string;
+  type: AssistantStreamEventType;
+  conversationId?: string | null;
+  domain?: string | null;
+  status?: string | null;
+  isComplete?: boolean | null;
+  message?: string | null;
+  delta?: string | null;
+  contentType?: AssistantResponseType | string | null;
+  data?: Record<string, any> | null;
+  speech?: SpeechInfo | null;
+  metadata?: AssistantResponseMetadata | null;
+  code?: string | null;
+}
+
 export interface AssistantState {
   conversationId: string | null;
   conversations: ConversationSummary[];
   messages: AssistantMessage[];
   isLoading: boolean;
+  streamStatusMessage: string | null;
   isLoadingHistory: boolean;
   isRecording: boolean;
   uploadProgress: number;
@@ -132,6 +158,7 @@ export interface AssistantState {
   pendingAction: PendingAction | null;
 
   sendMessage: (message: string) => Promise<void>;
+  cancelActiveStream: () => void;
   sendVoiceAudio: (blob: Blob, filename: string, language: VoiceLanguage) => Promise<boolean>;
   retryVoiceDraft: () => Promise<boolean>;
   clearVoiceDraft: () => void;

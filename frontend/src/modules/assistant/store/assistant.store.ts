@@ -37,11 +37,15 @@ function getInitialVoiceOutputMode(): VoiceOutputMode {
   return 'TEXT_ONLY';
 }
 
-export const useAssistantStore = create<AssistantState>((set, get) => ({
+export const useAssistantStore = create<AssistantState>((set, get) => {
+  let activeStreamController: AbortController | null = null;
+
+  return {
   conversationId: null,
   conversations: [],
   messages: [],
   isLoading: false,
+  streamStatusMessage: null,
   isLoadingHistory: false,
   isRecording: false,
   uploadProgress: 0,
@@ -51,58 +55,186 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   error: null,
   pendingAction: null,
 
+  cancelActiveStream: () => {
+    if (activeStreamController) {
+      activeStreamController.abort();
+      activeStreamController = null;
+    }
+    set({ isLoading: false, streamStatusMessage: null });
+  },
+
   sendMessage: async (rawMessage: string) => {
     const trimmed = rawMessage.trim();
     if (!trimmed || get().isLoading) return;
 
+    const nowTs = Date.now();
     const optimisticUserMsg: AssistantMessage = {
-      id: `local-user-${Date.now()}`,
+      id: `local-user-${nowTs}`,
       role: 'USER',
       content: trimmed,
       responseType: 'TEXT',
       createdAt: new Date().toISOString(),
     };
+    const streamingMsgId = `local-assistant-${nowTs + 1}`;
+    const streamingAssistantMsg: AssistantMessage = {
+      id: streamingMsgId,
+      role: 'ASSISTANT',
+      content: '',
+      responseType: 'TEXT',
+      data: null,
+      speech: null,
+      metadata: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    activeStreamController?.abort();
+    const controller = new AbortController();
+    activeStreamController = controller;
 
     set((state) => ({
-      messages: [...state.messages, optimisticUserMsg],
+      messages: [...state.messages, optimisticUserMsg, streamingAssistantMsg],
       isLoading: true,
+      streamStatusMessage: 'Processing your request...',
       error: null,
     }));
+
+    let pendingDelta = '';
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    let streamCompleted = false;
+
+    const flushDeltas = () => {
+      if (!pendingDelta) return;
+      const chunk = pendingDelta;
+      pendingDelta = '';
+      set((state) => ({
+        messages: state.messages.map((m) =>
+          m.id === streamingMsgId ? { ...m, content: m.content + chunk } : m
+        ),
+      }));
+    };
 
     try {
       const lang = resolveSpeechLanguage(undefined, trimmed, useLanguageStore.getState().language);
       const mode = get().voiceOutputMode;
-      const res = await assistantApi.sendMessage({
-        message: trimmed,
-        conversationId: get().conversationId,
-        voiceOutputMode: mode,
-        language: lang,
-      });
 
-      const assistantMsg: AssistantMessage = {
-        id: `local-assistant-${Date.now()}`,
-        role: 'ASSISTANT',
-        content: res.response,
-        responseType: res.type || 'TEXT',
-        data: res.data ?? null,
-        speech: res.speech ?? null,
-        autoPlaySpeech: mode !== 'TEXT_ONLY',
-        metadata: res.metadata ?? null,
-        createdAt: new Date().toISOString(),
-      };
+      await assistantApi.sendMessageStream(
+        {
+          message: trimmed,
+          conversationId: get().conversationId,
+          voiceOutputMode: mode,
+          language: lang,
+        },
+        {
+          signal: controller.signal,
+          onEvent: (evt) => {
+            switch (evt.type) {
+              case 'REQUEST_ACCEPTED':
+                set((state) => ({
+                  conversationId: evt.conversationId || state.conversationId,
+                  streamStatusMessage: evt.message || 'Processing your request...',
+                }));
+                break;
+              case 'TOOL_STARTED':
+                set({ streamStatusMessage: evt.message || 'Retrieving business data...' });
+                break;
+              case 'TOOL_COMPLETED':
+                set({ streamStatusMessage: 'Preparing response...' });
+                break;
+              case 'TEXT_DELTA':
+                if (evt.delta) {
+                  pendingDelta += evt.delta;
+                  if (!flushTimer) {
+                    flushTimer = setTimeout(() => {
+                      flushTimer = null;
+                      flushDeltas();
+                    }, 35);
+                  }
+                }
+                break;
+              case 'CONTENT_BLOCK':
+                flushDeltas();
+                if (evt.data) {
+                  set((state) => ({
+                    messages: state.messages.map((m) =>
+                      m.id === streamingMsgId
+                        ? {
+                            ...m,
+                            responseType: (evt.contentType as any) || m.responseType,
+                            data: evt.data ?? m.data,
+                          }
+                        : m
+                    ),
+                  }));
+                }
+                break;
+              case 'RESPONSE_COMPLETED':
+                if (flushTimer) {
+                  clearTimeout(flushTimer);
+                  flushTimer = null;
+                }
+                flushDeltas();
+                streamCompleted = true;
+                set((state) => ({
+                  conversationId: evt.conversationId || state.conversationId,
+                  isLoading: false,
+                  streamStatusMessage: null,
+                  messages: state.messages.map((m) =>
+                    m.id === streamingMsgId
+                      ? {
+                          ...m,
+                          speech: evt.speech ?? null,
+                          autoPlaySpeech: mode !== 'TEXT_ONLY',
+                          metadata: evt.metadata ?? null,
+                        }
+                      : m
+                  ),
+                }));
+                break;
+              case 'ERROR':
+                if (flushTimer) {
+                  clearTimeout(flushTimer);
+                  flushTimer = null;
+                }
+                flushDeltas();
+                streamCompleted = true;
+                set((state) => ({
+                  isLoading: false,
+                  streamStatusMessage: null,
+                  error: evt.message || 'Failed to complete assistant response.',
+                  messages: state.messages.filter((m) => m.id !== streamingMsgId || m.content.length > 0),
+                }));
+                break;
+            }
+          },
+        }
+      );
 
-      set((state) => ({
-        conversationId: res.conversationId || state.conversationId,
-        messages: [...state.messages, assistantMsg],
-        isLoading: false,
-      }));
-
+      if (!streamCompleted) {
+        if (flushTimer) clearTimeout(flushTimer);
+        flushDeltas();
+        set({ isLoading: false, streamStatusMessage: null });
+      }
       get().loadConversations().catch(() => undefined);
     } catch (err: any) {
-      set({
+      if (flushTimer) clearTimeout(flushTimer);
+      if (err?.name === 'AbortError') {
+        set((state) => ({
+          isLoading: false,
+          streamStatusMessage: null,
+          messages: state.messages.filter((m) => m.id !== streamingMsgId || m.content.length > 0),
+        }));
+        return;
+      }
+      set((state) => ({
         isLoading: false,
+        streamStatusMessage: null,
         error: err?.message || 'Failed to send message',
-      });
+        messages: state.messages.filter((m) => m.id !== streamingMsgId || m.content.length > 0),
+      }));
+    } finally {
+      if (activeStreamController === controller) {
+        activeStreamController = null;
+      }
     }
   },
 
@@ -358,4 +490,5 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   setActiveAudioMessageId: (id: string | null) => set({ activeAudioMessageId: id }),
   setError: (error: string | null) => set({ error }),
   clearError: () => set({ error: null }),
-}));
+};
+});
