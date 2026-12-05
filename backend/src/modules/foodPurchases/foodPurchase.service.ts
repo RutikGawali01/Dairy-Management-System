@@ -4,6 +4,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
@@ -69,7 +70,7 @@ export const createFoodPurchase =
          * CREATE PURCHASE
          */
 
-        return prisma.foodPurchase.create({
+        const purchase = await prisma.foodPurchase.create({
             data: {
                 adminId,
 
@@ -116,6 +117,8 @@ export const createFoodPurchase =
                 },
             },
         });
+        await cacheInvalidation.onFeedInventoryChanged(adminId);
+        return purchase;
     };
 
 /**

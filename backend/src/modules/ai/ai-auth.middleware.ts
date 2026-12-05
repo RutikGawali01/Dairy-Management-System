@@ -3,6 +3,9 @@ import jwt from "jsonwebtoken";
 import { NextFunction, Request, Response } from "express";
 import { prisma } from "../../db/index.js";
 import logger from "../../config/logger.js";
+import { cache } from "../../services/cache.service.js";
+import { cacheTtlConfig } from "../../config/cacheTtl.js";
+import { cacheKeys } from "../../utils/cacheKeys.js";
 import ApiError from "../../utils/ApiError.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import { AiServiceContext } from "./ai.types.js";
@@ -99,10 +102,18 @@ export const aiServiceAuthMiddleware = asyncHandler(
       });
     }
 
-    const admin = await prisma.admin.findUnique({
-      where: { id: adminId },
-      select: { id: true },
-    });
+    const sessionKey = cacheKeys.adminSession(adminId);
+    let admin = await cache.get<{ id: string }>(sessionKey, { trackMetrics: false });
+
+    if (!admin) {
+      admin = await prisma.admin.findUnique({
+        where: { id: adminId },
+        select: { id: true },
+      });
+      if (admin) {
+        await cache.set(sessionKey, admin, cacheTtlConfig.adminSession);
+      }
+    }
 
     if (!admin) {
       throw new ApiError(403, "Dairy tenant not found or access denied", {

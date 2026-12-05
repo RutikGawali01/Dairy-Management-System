@@ -3,6 +3,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 
 import { generateAdvanceNumber }
 from "./advance.utils.js";
@@ -50,7 +51,7 @@ if (
 }
 
 
-    return prisma.$transaction(
+    const created = await prisma.$transaction(
       async (tx) => {
 
         const advance =
@@ -107,6 +108,8 @@ if (
         return advance;
       }
     );
+    await cacheInvalidation.onFinancialChanged(adminId);
+    return created;
   };
 
 /**
@@ -415,7 +418,7 @@ export const addRepayment =
       );
     }
 
-    return prisma.$transaction(
+    const updated = await prisma.$transaction(
       async (tx) => {
 
         const advance =
@@ -514,4 +517,6 @@ export const addRepayment =
         return updatedAdvance;
       }
     );
+    await cacheInvalidation.onFinancialChanged(adminId);
+    return updated;
   };

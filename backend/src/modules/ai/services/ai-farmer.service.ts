@@ -1,5 +1,9 @@
 import { prisma } from "../../../db/index.js";
 import ApiError from "../../../utils/ApiError.js";
+import { cache } from "../../../services/cache.service.js";
+import { cacheTtlConfig } from "../../../config/cacheTtl.js";
+import { buildScopeHash, cacheKeys } from "../../../utils/cacheKeys.js";
+import { recordCacheOutcome } from "../../../utils/requestMetrics.js";
 import { getCustomers } from "../../customer/customer.service.js";
 import { FarmerHistoryService } from "../../billing/services/farmer-history.service.js";
 import { AiFarmerDto, AiPaginatedResult } from "../ai.types.js";
@@ -9,38 +13,53 @@ export const aiFarmerService = {
     adminId: string,
     q: string | undefined,
     page: number,
-    limit: number
+    limit: number,
+    scopeHash = buildScopeHash({ dairyId: adminId, role: "OWNER", actorType: "AI_SERVICE" })
   ): Promise<AiPaginatedResult<AiFarmerDto>> {
-    const allCustomers = (await getCustomers(adminId)) as any[];
-    const term = q?.trim().toLowerCase();
+    const term = q?.trim().toLowerCase() || "";
+    return cache.getOrSetVersioned({
+      dairyId: adminId,
+      domain: "farmer",
+      ttlSeconds: cacheTtlConfig.farmerReference,
+      buildKey: (version) =>
+        cacheKeys.farmerSearch({
+          dairyId: adminId,
+          version,
+          scopeHash,
+          filters: { q: term, page, limit },
+        }),
+      loader: async () => {
+        const allCustomers = (await getCustomers(adminId)) as any[];
 
-    const filtered = term
-      ? allCustomers.filter(
-          (c) =>
-            String(c.code || "").toLowerCase().includes(term) ||
-            String(c.name || "").toLowerCase().includes(term) ||
-            String(c.mobile || "").toLowerCase().includes(term)
-        )
-      : allCustomers;
+        const filtered = term
+          ? allCustomers.filter(
+              (c) =>
+                String(c.code || "").toLowerCase().includes(term) ||
+                String(c.name || "").toLowerCase().includes(term) ||
+                String(c.mobile || "").toLowerCase().includes(term)
+            )
+          : allCustomers;
 
-    const total = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(total / limit));
-    const offset = (page - 1) * limit;
+        const total = filtered.length;
+        const totalPages = Math.max(1, Math.ceil(total / limit));
+        const offset = (page - 1) * limit;
 
-    const items: AiFarmerDto[] = filtered.slice(offset, offset + limit).map((c) => ({
-      id: c.id,
-      code: c.code,
-      name: c.name,
-      mobile: c.mobile,
-      milkType: c.milkType,
-      isActive: Boolean(c.isActive),
-      advanceBalance: Number(c.advanceBalance || 0),
-    }));
+        const items: AiFarmerDto[] = filtered.slice(offset, offset + limit).map((c) => ({
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          mobile: c.mobile,
+          milkType: c.milkType,
+          isActive: Boolean(c.isActive),
+          advanceBalance: Number(c.advanceBalance || 0),
+        }));
 
-    return {
-      items,
-      pagination: { page, limit, total, totalPages },
-    };
+        return {
+          items,
+          pagination: { page, limit, total, totalPages },
+        };
+      },
+    });
   },
 
   async getFarmerLedger(
@@ -49,6 +68,8 @@ export const aiFarmerService = {
     startDate?: string,
     endDate?: string
   ) {
+    // Current farmer ledger contains live advance/feed balances -> bypass cache
+    recordCacheOutcome("BYPASS");
     const parsedCode = /^\d+$/.test(idOrCode) ? Number(idOrCode) : undefined;
     const customer = await prisma.customer.findFirst({
       where: {

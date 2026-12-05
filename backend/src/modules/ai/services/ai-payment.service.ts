@@ -1,4 +1,5 @@
 import { prisma } from "../../../db/index.js";
+import { recordCacheOutcome } from "../../../utils/requestMetrics.js";
 import { AiPaginatedResult, AiPendingPaymentDto } from "../ai.types.js";
 
 export const aiPaymentService = {
@@ -7,53 +8,82 @@ export const aiPaymentService = {
     page: number,
     limit: number
   ): Promise<{ totalPendingAmount: number } & AiPaginatedResult<AiPendingPaymentDto>> {
-    const unsettledEntries = await prisma.milkEntry.findMany({
-      where: {
-        customer: { adminId },
-        isSettled: false,
-        isReversed: false,
-      },
-      select: {
-        customerId: true,
-        quantity: true,
-        totalAmount: true,
-        customer: {
-          select: { id: true, code: true, name: true },
-        },
-      },
-    });
+    // Financial consistency: outstanding payment balances bypass caching initially
+    recordCacheOutcome("BYPASS");
 
-    const grouped = new Map<string, AiPendingPaymentDto>();
-    let totalPendingAmount = 0;
+    const offset = (page - 1) * limit;
 
-    for (const entry of unsettledEntries) {
-      const qty = Number(entry.quantity || 0);
-      const amt = Number(entry.totalAmount || 0);
-      totalPendingAmount += amt;
+    const rows = await prisma.$queryRaw<
+      Array<{
+        customerId: string;
+        customerCode: number;
+        customerName: string;
+        unsettledEntries: bigint;
+        totalLitres: unknown;
+        grossPendingAmount: unknown;
+        grandTotalPending: unknown;
+        totalRows: bigint;
+      }>
+    >`
+      WITH grouped AS (
+        SELECT
+          c.id AS "customerId",
+          c.code AS "customerCode",
+          c.name AS "customerName",
+          COUNT(m.id)::bigint AS "unsettledEntries",
+          COALESCE(SUM(m.quantity), 0) AS "totalLitres",
+          COALESCE(SUM(m."totalAmount"), 0) AS "grossPendingAmount"
+        FROM "MilkEntry" m
+        INNER JOIN "Customer" c ON c.id = m."customerId"
+        WHERE c."adminId" = ${adminId}
+          AND m."isSettled" = false
+          AND m."isReversed" = false
+        GROUP BY c.id, c.code, c.name
+      )
+      SELECT
+        *,
+        COALESCE(SUM("grossPendingAmount") OVER(), 0) AS "grandTotalPending",
+        COUNT(*) OVER()::bigint AS "totalRows"
+      FROM grouped
+      ORDER BY "grossPendingAmount" DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `;
 
-      const existing = grouped.get(entry.customerId) ?? {
-        customerId: entry.customer.id,
-        customerCode: entry.customer.code,
-        customerName: entry.customer.name,
-        unsettledEntries: 0,
-        totalLitres: 0,
-        grossPendingAmount: 0,
-      };
-      existing.unsettledEntries += 1;
-      existing.totalLitres = Number((existing.totalLitres + qty).toFixed(2));
-      existing.grossPendingAmount = Number((existing.grossPendingAmount + amt).toFixed(2));
-      grouped.set(entry.customerId, existing);
+    let totalPendingAmount = rows.length > 0 ? Number(rows[0].grandTotalPending || 0) : 0;
+    let total = rows.length > 0 ? Number(rows[0].totalRows) : 0;
+
+    if (rows.length === 0 && page > 1) {
+      const summaryRows = await prisma.$queryRaw<
+        Array<{ grandTotalPending: unknown; totalRows: bigint }>
+      >`
+        SELECT
+          COALESCE(SUM(m."totalAmount"), 0) AS "grandTotalPending",
+          COUNT(DISTINCT c.id)::bigint AS "totalRows"
+        FROM "MilkEntry" m
+        INNER JOIN "Customer" c ON c.id = m."customerId"
+        WHERE c."adminId" = ${adminId}
+          AND m."isSettled" = false
+          AND m."isReversed" = false
+      `;
+      if (summaryRows.length > 0) {
+        totalPendingAmount = Number(summaryRows[0].grandTotalPending || 0);
+        total = Number(summaryRows[0].totalRows || 0);
+      }
     }
 
-    const allItems = Array.from(grouped.values()).sort(
-      (a, b) => b.grossPendingAmount - a.grossPendingAmount
-    );
-    const total = allItems.length;
-    const offset = (page - 1) * limit;
+    const items: AiPendingPaymentDto[] = rows.map((r) => ({
+      customerId: r.customerId,
+      customerCode: r.customerCode,
+      customerName: r.customerName,
+      unsettledEntries: Number(r.unsettledEntries),
+      totalLitres: Number(Number(r.totalLitres || 0).toFixed(2)),
+      grossPendingAmount: Number(Number(r.grossPendingAmount || 0).toFixed(2)),
+    }));
 
     return {
       totalPendingAmount: Number(totalPendingAmount.toFixed(2)),
-      items: allItems.slice(offset, offset + limit),
+      items,
       pagination: {
         page,
         limit,

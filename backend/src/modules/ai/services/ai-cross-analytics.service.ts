@@ -1,6 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../db/index.js";
 import ApiError from "../../../utils/ApiError.js";
+import { cache } from "../../../services/cache.service.js";
+import { resolveAnalyticsTtl } from "../../../config/cacheTtl.js";
+import { buildScopeHash, cacheKeys } from "../../../utils/cacheKeys.js";
+import { recordCacheOutcome } from "../../../utils/requestMetrics.js";
 
 export interface FarmerOutstandingSummaryFilter {
   farmerId?: string;
@@ -85,6 +89,7 @@ export const aiCrossAnalyticsService = {
    * and executing in O(1) queries regardless of farmer count.
    */
   async getFarmerOutstandingSummary(adminId: string, filter: FarmerOutstandingSummaryFilter) {
+    recordCacheOutcome("BYPASS");
     const { startIso, endIso, start, end } = buildDateBounds(filter.startDate, filter.endDate);
     const offset = (filter.page - 1) * filter.limit;
     const balanceAsOf = new Date().toISOString();
@@ -302,6 +307,7 @@ export const aiCrossAnalyticsService = {
     startDate?: string,
     endDate?: string
   ) {
+    recordCacheOutcome("BYPASS");
     const { startIso, endIso, start, end } = buildDateBounds(startDate, endDate);
     const balanceAsOf = new Date().toISOString();
 
@@ -457,9 +463,28 @@ export const aiCrossAnalyticsService = {
    * Single-query PostgreSQL dairy-wide business overview (1 DB round-trip, no interactive transaction timeout).
    * Never treats milk procurement as dairy revenue or fabricates profit/loss.
    */
-  async getBusinessOverview(adminId: string, startDate?: string, endDate?: string) {
+  async getBusinessOverview(
+    adminId: string,
+    startDate?: string,
+    endDate?: string,
+    scopeHash = buildScopeHash({ dairyId: adminId, role: "OWNER", actorType: "AI_SERVICE" })
+  ) {
     const { startIso, endIso, start, end } = buildDateBounds(startDate, endDate);
-    const balanceAsOf = new Date().toISOString();
+    return cache.getOrSetVersioned({
+      dairyId: adminId,
+      domain: "analytics",
+      ttlSeconds: resolveAnalyticsTtl(startIso, endIso),
+      buildKey: (version) =>
+        cacheKeys.analytics({
+          dairyId: adminId,
+          version,
+          scopeHash,
+          metric: "business-overview",
+          from: startIso,
+          to: endIso,
+        }),
+      loader: async () => {
+        const balanceAsOf = new Date().toISOString();
 
     const rows = await prisma.$queryRaw<
       Array<{
@@ -579,7 +604,9 @@ export const aiCrossAnalyticsService = {
         reason:
           "Milk procurement amount is a purchase cost, not dairy sales revenue. Profit/loss is not calculated because external milk sale revenue is not recorded in this schema.",
       },
-    };
+        };
+      },
+    });
   },
 
   async compareBusinessPeriods(
@@ -587,11 +614,12 @@ export const aiCrossAnalyticsService = {
     currentStartDate: string,
     currentEndDate: string,
     previousStartDate: string,
-    previousEndDate: string
+    previousEndDate: string,
+    scopeHash = buildScopeHash({ dairyId: adminId, role: "OWNER", actorType: "AI_SERVICE" })
   ) {
     const [current, previous] = await Promise.all([
-      this.getBusinessOverview(adminId, currentStartDate, currentEndDate),
-      this.getBusinessOverview(adminId, previousStartDate, previousEndDate),
+      this.getBusinessOverview(adminId, currentStartDate, currentEndDate, scopeHash),
+      this.getBusinessOverview(adminId, previousStartDate, previousEndDate, scopeHash),
     ]);
 
     return {

@@ -6,6 +6,8 @@ import prisma from "../../db/index.js";
 import ApiError from "../../utils/ApiError.js";
 import logger from "../../config/logger.js";
 import { cache } from "../../services/cache.service.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
+import { cacheTtlConfig } from "../../config/cacheTtl.js";
 import { cacheKeys } from "../../utils/cacheKeys.js";
 import {
   getTodayDate,
@@ -30,7 +32,7 @@ import { buildPaginationMeta, type PaginationQuery } from "../../utils/paginatio
  */
 
 const TODAY_ENTRIES_CACHE_TTL =
-  60 * 60 * 5;
+  cacheTtlConfig.todayCollection;
 
 /**
  * ========================================
@@ -388,18 +390,11 @@ const createMilkEntry = async (adminId: string, payload: any) => {
     totalAmount: calcResult.totalAmount,
   });
 
-  // 9. Cache Updates (Non-blocking fail-safe)
+  // 9. Cache Invalidations (Non-blocking fail-safe, post-commit)
   try {
-    const today = getTodayDate();
-    const cacheKey = cacheKeys.todayMilkEntries(adminId, today);
-    const cachedEntries = await cache.get<any[]>(cacheKey);
-
-    if (cachedEntries) {
-      cachedEntries.unshift(savedEntry);
-      await cache.set(cacheKey, cachedEntries, TODAY_ENTRIES_CACHE_TTL);
-    }
-
-    await cache.clearPattern(`milk-entries-by-date:${adminId}:*`);
+    await cacheInvalidation.onMilkCollectionChanged(adminId, {
+      updatedDate: (savedEntry as any)?.date,
+    });
   } catch (cacheErr) {
     logger.warn("[CACHE OPERATIONS FAILED - GRACEFULLY IGNORED]", { error: cacheErr });
   }
@@ -591,18 +586,14 @@ const correctMilkEntry = async (
     return updated;
   });
 
-  // Invalidate caches
+  // Invalidate caches post-commit (both previous and updated date scopes)
   try {
-    const today = getTodayDate();
-    const cacheKey = cacheKeys.todayMilkEntries(adminId, today);
-    await cache.clearPattern(`milk-entries-by-date:${adminId}:*`);
-    const cachedEntries = await cache.get<any[]>(cacheKey);
-    if (cachedEntries) {
-      const updatedCache = cachedEntries.map((e) => (e.id === id ? updatedEntry : e));
-      await cache.set(cacheKey, updatedCache, TODAY_ENTRIES_CACHE_TTL);
-    }
+    await cacheInvalidation.onMilkCollectionChanged(adminId, {
+      previousDate: existingEntry.date,
+      updatedDate: updatedEntry.date,
+    });
   } catch (err) {
-    logger.warn("Cache update error after milk entry correction", { error: err });
+    logger.warn("Cache invalidation error after milk entry correction", { error: err });
   }
 
   return {
@@ -660,6 +651,15 @@ const updateMilkEntry = async (adminId: string, id: string, payload: any) => {
       },
     },
   });
+
+  try {
+    await cacheInvalidation.onMilkCollectionChanged(adminId, {
+      previousDate: existingEntry.date,
+      updatedDate: updatedEntry.date,
+    });
+  } catch (err) {
+    logger.warn("Cache invalidation error after milk entry update", { error: err });
+  }
 
   return updatedEntry;
 };
@@ -731,18 +731,14 @@ const reverseMilkEntry = async (adminId: string, id: string, reason: string) => 
     return updated;
   });
 
-  // Invalidate caches
+  // Invalidate caches post-commit
   try {
-    const today = getTodayDate();
-    const cacheKey = cacheKeys.todayMilkEntries(adminId, today);
-    await cache.clearPattern(`milk-entries-by-date:${adminId}:*`);
-    const cachedEntries = await cache.get<any[]>(cacheKey);
-    if (cachedEntries) {
-      const updatedCache = cachedEntries.map((e) => (e.id === id ? reversedEntry : e));
-      await cache.set(cacheKey, updatedCache, TODAY_ENTRIES_CACHE_TTL);
-    }
+    await cacheInvalidation.onMilkCollectionChanged(adminId, {
+      previousDate: existingEntry.date,
+      updatedDate: reversedEntry.date,
+    });
   } catch (err) {
-    logger.warn("Cache update error after milk entry reversal", { error: err });
+    logger.warn("Cache invalidation error after milk entry reversal", { error: err });
   }
 
   return reversedEntry;
@@ -804,18 +800,13 @@ const deleteMilkEntry = async (adminId: string, id: string, reason?: string) => 
     rateChartId: existingEntry.rateChartId,
   });
 
-  // Invalidate caches
+  // Invalidate caches post-commit
   try {
-    const today = getTodayDate();
-    const cacheKey = cacheKeys.todayMilkEntries(adminId, today);
-    await cache.clearPattern(`milk-entries-by-date:${adminId}:*`);
-    const cachedEntries = await cache.get<any[]>(cacheKey);
-    if (cachedEntries) {
-      const filtered = cachedEntries.filter((e) => e.id !== id);
-      await cache.set(cacheKey, filtered, TODAY_ENTRIES_CACHE_TTL);
-    }
+    await cacheInvalidation.onMilkCollectionChanged(adminId, {
+      previousDate: existingEntry.date,
+    });
   } catch (err) {
-    logger.warn("Cache error on delete", { error: err });
+    logger.warn("Cache invalidation error on delete", { error: err });
   }
 
   return deletedEntry;
@@ -827,7 +818,7 @@ const deleteMilkEntry = async (adminId: string, id: string, reason?: string) => 
 // ========================================
 
 const ALL_ENTRIES_CACHE_TTL =
-  60 * 10;
+  cacheTtlConfig.milkEntriesByDate;
 
 /**
  * ========================================
@@ -997,7 +988,7 @@ const getMilkEntriesByDate =
     await cache.set(
       cacheKey,
       response,
-      60 * 10
+      ALL_ENTRIES_CACHE_TTL
     );
 
     logger.info(

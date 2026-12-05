@@ -4,6 +4,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
@@ -188,6 +189,9 @@ export const createFoodSale =
                 }
             );
 
+        await cacheInvalidation.onFeedInventoryChanged(adminId);
+        await cacheInvalidation.onFinancialChanged(adminId);
+
         return result;
     };
 
@@ -339,7 +343,7 @@ export const updateFoodSale =
          * UPDATE SALE
          */
 
-        return prisma.foodSale.update({
+        const updated = await prisma.foodSale.update({
             where: {
                 id: saleId,
             },
@@ -381,4 +385,6 @@ export const updateFoodSale =
                 },
             },
         });
+        await cacheInvalidation.onFinancialChanged(adminId);
+        return updated;
     };

@@ -5,6 +5,7 @@ from "../../db/index.js";
 
 import ApiError
 from "../../utils/ApiError.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
@@ -44,7 +45,7 @@ export const createFoodDealer =
          * CREATE DEALER
          */
 
-        return prisma.foodDealer.create({
+        const dealer = await prisma.foodDealer.create({
             data: {
                 adminId,
 
@@ -80,6 +81,8 @@ export const createFoodDealer =
                 createdAt: true,
             },
         });
+        await cacheInvalidation.onFeedInventoryChanged(adminId);
+        return dealer;
     };
 
 /**
@@ -148,7 +151,7 @@ export const updateFoodDealer =
          * UPDATE DEALER
          */
 
-        return prisma.foodDealer.update({
+        const updated = await prisma.foodDealer.update({
             where: {
                 id: dealerId,
             },
@@ -186,6 +189,8 @@ export const updateFoodDealer =
                 updatedAt: true,
             },
         });
+        await cacheInvalidation.onFeedInventoryChanged(adminId);
+        return updated;
     };
 
 /**

@@ -1,17 +1,26 @@
 import { Request, Response } from "express";
 import ApiResponse from "../../utils/ApiResponse.js";
 import asyncHandler from "../../utils/asyncHandler.js";
+import { buildScopeHash } from "../../utils/cacheKeys.js";
 import { aiService } from "./ai.service.js";
 
 function getAdminId(req: Request): string {
   return req.aiContext!.adminId;
 }
 
+function getScopeHash(req: Request): string {
+  return buildScopeHash({
+    dairyId: req.aiContext!.adminId,
+    role: req.aiContext!.role,
+    actorType: req.aiContext!.actorType,
+  });
+}
+
 export const aiController = {
   getTodayCollection: asyncHandler(async (req: Request, res: Response) => {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
-    const data = await aiService.getTodayCollection(getAdminId(req), page, limit);
+    const data = await aiService.getTodayCollection(getAdminId(req), page, limit, getScopeHash(req));
     res.status(200).json(new ApiResponse(200, "Today's collection fetched", data));
   }),
 
@@ -25,7 +34,8 @@ export const aiController = {
       startDate,
       endDate,
       page,
-      limit
+      limit,
+      getScopeHash(req)
     );
     res.status(200).json(new ApiResponse(200, "Collection summary fetched", data));
   }),
@@ -34,7 +44,7 @@ export const aiController = {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
     const q = req.query.q as string | undefined;
-    const data = await aiService.searchFarmers(getAdminId(req), q, page, limit);
+    const data = await aiService.searchFarmers(getAdminId(req), q, page, limit, getScopeHash(req));
     res.status(200).json(new ApiResponse(200, "Farmers fetched", data));
   }),
 
@@ -49,14 +59,14 @@ export const aiController = {
   getFeedStock: asyncHandler(async (req: Request, res: Response) => {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
-    const data = await aiService.getFeedStock(getAdminId(req), page, limit);
+    const data = await aiService.getFeedStock(getAdminId(req), page, limit, getScopeHash(req));
     res.status(200).json(new ApiResponse(200, "Feed stock fetched", data));
   }),
 
   getExpenseSummary: asyncHandler(async (req: Request, res: Response) => {
     const startDate = req.query.startDate as string | undefined;
     const endDate = req.query.endDate as string | undefined;
-    const data = await aiService.getExpenseSummary(getAdminId(req), startDate, endDate);
+    const data = await aiService.getExpenseSummary(getAdminId(req), startDate, endDate, getScopeHash(req));
     res.status(200).json(new ApiResponse(200, "Expense summary fetched", data));
   }),
 
@@ -70,7 +80,8 @@ export const aiController = {
       startDate,
       endDate,
       page,
-      limit
+      limit,
+      getScopeHash(req)
     );
     res.status(200).json(new ApiResponse(200, "Daily analytics fetched", data));
   }),
@@ -117,7 +128,7 @@ export const aiController = {
 
   getBusinessOverview: asyncHandler(async (req: Request, res: Response) => {
     const q = req.query as Record<string, any>;
-    const data = await aiService.getBusinessOverview(getAdminId(req), q.startDate, q.endDate);
+    const data = await aiService.getBusinessOverview(getAdminId(req), q.startDate, q.endDate, getScopeHash(req));
     res.status(200).json(new ApiResponse(200, "Business overview fetched", data));
   }),
 
@@ -128,7 +139,8 @@ export const aiController = {
       String(q.currentStartDate),
       String(q.currentEndDate),
       String(q.previousStartDate),
-      String(q.previousEndDate)
+      String(q.previousEndDate),
+      getScopeHash(req)
     );
     res.status(200).json(new ApiResponse(200, "Business period comparison fetched", data));
   }),

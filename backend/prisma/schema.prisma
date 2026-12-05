@@ -240,6 +240,8 @@ model MilkEntry {
   @@index([customerId])
   @@index([date])
   @@index([customerId, date])
+  @@index([customerId, isReversed, date])
+  @@index([customerId, isReversed, isSettled])
   @@index([rateChartId])
 }
 
@@ -544,6 +546,8 @@ model FoodPurchase {
    */
 
   @@index([adminId])
+  @@index([adminId, remainingQuantity])
+  @@index([adminId, createdAt])
   @@index([dealerId])
   @@index([foodName])
   @@index([purchaseDate])
@@ -633,6 +637,8 @@ model FoodSale {
    */
 
   @@index([adminId])
+  @@index([adminId, isActive, customerId])
+  @@index([adminId, isActive, saleDate])
   @@index([customerId])
   @@index([foodPurchaseId])
   @@index([saleDate])
@@ -681,6 +687,9 @@ model Advance {
    */
 
   @@index([adminId])
+  @@index([adminId, customerId, status])
+  @@index([adminId, givenDate])
+  @@index([adminId, createdAt])
   @@index([customerId])
   @@index([status])
   @@map("advances")
@@ -823,6 +832,8 @@ model BillSettlement {
   @@index([customerId])
   @@index([adminId, customerId, cycleStartDate, cycleEndDate])
   @@index([adminId, settledAt])
+  @@index([adminId, status, settledAt])
+  @@index([adminId, createdAt])
   @@map("bill_settlements")
 }
 

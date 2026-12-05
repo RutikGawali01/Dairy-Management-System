@@ -10,6 +10,7 @@ import aiRoutes from "./modules/ai/ai.routes.js";
 import assistantGatewayRoutes from "./modules/ai/assistant-voice.routes.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import errorMiddleware from "./middleware/error.middleware.js";
+import { requestMetricsMiddleware } from "./utils/requestMetrics.js";
 
 const app = express();
   
@@ -57,6 +58,8 @@ app.use(morgan("dev"));
 
 
 app.use(hpp());
+
+app.use(requestMetricsMiddleware);
 
 app.use(apiLimiter);
 

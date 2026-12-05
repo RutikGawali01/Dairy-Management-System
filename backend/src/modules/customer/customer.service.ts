@@ -1,5 +1,6 @@
 import { prisma } from "../../db/index.js";
 import ApiError from "../../utils/ApiError.js";
+import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
 
 /**
@@ -45,7 +46,7 @@ export const addCustomer = async (data: any) => {
   /**
    * CREATE CUSTOMER
    */
-  return prisma.customer.create({
+  const created = await prisma.customer.create({
     data: {
       adminId: data.adminId,
       code: finalCode,
@@ -55,6 +56,8 @@ export const addCustomer = async (data: any) => {
       milkType: data.milkType,
     },
   });
+  await cacheInvalidation.onFarmerChanged(data.adminId, { newCode: String(created.code) });
+  return created;
 };
 
 /**
@@ -152,7 +155,7 @@ export const updateCustomer = async (id: string, data: any, adminId: string) => 
 
   const rawName = data.fullName ?? data.name;
   
-  return prisma.customer.update({
+  const updated = await prisma.customer.update({
     where: { id },
     data: {
       name: rawName !== undefined ? rawName : undefined,
@@ -161,6 +164,11 @@ export const updateCustomer = async (id: string, data: any, adminId: string) => 
       milkType: data.milkType,
     }
   });
+  await cacheInvalidation.onFarmerChanged(adminId, {
+    oldCode: String(existing.code),
+    newCode: String(updated.code),
+  });
+  return updated;
 };
 
 export const toggleCustomerStatus = async (id: string, adminId: string) => {
@@ -171,12 +179,14 @@ export const toggleCustomerStatus = async (id: string, adminId: string) => {
     throw new ApiError(404, "Customer not found");
   }
   const nextStatus = existing.isActive !== undefined ? !existing.isActive : false;
-  return prisma.customer.update({
+  const updated = await prisma.customer.update({
     where: { id },
     data: {
       isActive: nextStatus,
     }
   });
+  await cacheInvalidation.onFarmerChanged(adminId, { oldCode: String(existing.code) });
+  return updated;
 };
 
 export const debugService = async () => {

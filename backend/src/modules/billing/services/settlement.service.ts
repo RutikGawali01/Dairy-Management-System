@@ -4,6 +4,7 @@ import { Decimal } from 'decimal.js';
 import prisma from '../../../db/index.js';
 import ApiError from '../../../utils/ApiError.js';
 import logger from '../../../config/logger.js';
+import { cacheInvalidation } from '../../../services/cacheInvalidation.service.js';
 import { formatIstDate, getIstStartOfDay, getIstEndOfDay } from '../../rateChart/utils/dateUtils.js';
 import { BillingRepository } from '../repositories/billing.repository.js';
 import { AdvanceRepository } from '../repositories/advance.repository.js';
@@ -194,7 +195,7 @@ export class SettlementService {
     requestHash: string,
     hooks?: SettlementTransactionHooks
   ): Promise<FinalizeSettlementResponseDto> {
-    return prisma.$transaction(
+    const finalized = await prisma.$transaction(
       async (tx) => {
         // 1. Farmer-level financial scope lock (advisory lock + row lock)
         const lockKey = `${adminId}:${dto.farmerId}`;
@@ -732,6 +733,9 @@ export class SettlementService {
         timeout: 20000,
       }
     );
+
+    await cacheInvalidation.onFinancialChanged(adminId, { settledMilkEntries: true });
+    return finalized;
   }
 
   public static async createSettlement(

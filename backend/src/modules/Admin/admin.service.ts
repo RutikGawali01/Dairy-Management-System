@@ -254,11 +254,8 @@ export const updateDairyInfo =
             },
         });
 
-        // Invalidate cached session & login lookup
-        await Promise.all([
-            cache.del(cacheKeys.adminSession(adminId)),
-            cache.clearPattern("auth:admin:mobile:*"),
-        ]);
+        // Invalidate cached session
+        await cache.del(cacheKeys.adminSession(adminId));
 
         return updatedDairy;
     };
@@ -326,11 +323,8 @@ export const updateSettings =
             },
         });
 
-        // Invalidate cached session & login lookup
-        await Promise.all([
-            cache.del(cacheKeys.adminSession(adminId)),
-            cache.clearPattern("auth:admin:mobile:*"),
-        ]);
+        // Invalidate cached session
+        await cache.del(cacheKeys.adminSession(adminId));
 
         return updatedSettings;
     };
