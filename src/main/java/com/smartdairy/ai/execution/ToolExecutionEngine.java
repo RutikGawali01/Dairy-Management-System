@@ -377,7 +377,10 @@ public class ToolExecutionEngine {
         if (lower.contains("401") || lower.contains("403") || lower.contains("unauthorized") || lower.contains("permission")) {
             return "UNAUTHORIZED";
         }
-        if (lower.contains("400") || lower.contains("404") || lower.contains("invalid") || lower.contains("must not") || lower.contains("not found")) {
+        if (lower.contains("400") || lower.contains("404") || lower.contains("invalid")
+                || lower.contains("must not") || lower.contains("must be")
+                || lower.contains("unsupported") || lower.contains("is required")
+                || lower.contains("not found")) {
             return "VALIDATION_ERROR";
         }
         if (lower.contains("temporarily unavailable") || lower.contains("502") || lower.contains("503") || lower.contains("504") || lower.contains("i/o error")) {

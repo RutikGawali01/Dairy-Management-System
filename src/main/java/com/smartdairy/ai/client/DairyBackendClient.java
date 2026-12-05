@@ -117,6 +117,83 @@ public class DairyBackendClient {
                 .build());
     }
 
+    public String getFarmerOutstandingSummary(
+            String adminId,
+            String farmerId,
+            Integer farmerCode,
+            String startDate,
+            String endDate,
+            Boolean hasMilkCollection,
+            Boolean hasOutstandingFeed,
+            Boolean hasOutstandingAdvance,
+            Boolean hasPendingPayment,
+            Boolean purchasedFeedOnCreditInPeriod,
+            String milkType,
+            String sortBy,
+            String sortOrder,
+            int page,
+            int limit) {
+        return executeGet(adminId, uri -> {
+            UriBuilder builder = uri.path("/api/ai/analytics/farmer-outstanding-summary")
+                    .queryParam("page", page)
+                    .queryParam("limit", limit);
+            if (StringUtils.hasText(farmerId)) builder.queryParam("farmerId", farmerId);
+            if (farmerCode != null) builder.queryParam("farmerCode", farmerCode);
+            if (StringUtils.hasText(startDate)) builder.queryParam("startDate", startDate);
+            if (StringUtils.hasText(endDate)) builder.queryParam("endDate", endDate);
+            if (hasMilkCollection != null) builder.queryParam("hasMilkCollection", hasMilkCollection);
+            if (hasOutstandingFeed != null) builder.queryParam("hasOutstandingFeed", hasOutstandingFeed);
+            if (hasOutstandingAdvance != null) builder.queryParam("hasOutstandingAdvance", hasOutstandingAdvance);
+            if (hasPendingPayment != null) builder.queryParam("hasPendingPayment", hasPendingPayment);
+            if (purchasedFeedOnCreditInPeriod != null) {
+                builder.queryParam("purchasedFeedOnCreditInPeriod", purchasedFeedOnCreditInPeriod);
+            }
+            if (StringUtils.hasText(milkType)) builder.queryParam("milkType", milkType);
+            if (StringUtils.hasText(sortBy)) builder.queryParam("sortBy", sortBy);
+            if (StringUtils.hasText(sortOrder)) builder.queryParam("sortOrder", sortOrder);
+            return builder.build();
+        });
+    }
+
+    public String getFarmerBusinessSummary(
+            String adminId,
+            String farmerId,
+            Integer farmerCode,
+            String startDate,
+            String endDate) {
+        return executeGet(adminId, uri -> {
+            UriBuilder builder = uri.path("/api/ai/analytics/farmer-business-summary");
+            if (StringUtils.hasText(farmerId)) builder.queryParam("farmerId", farmerId);
+            if (farmerCode != null) builder.queryParam("farmerCode", farmerCode);
+            if (StringUtils.hasText(startDate)) builder.queryParam("startDate", startDate);
+            if (StringUtils.hasText(endDate)) builder.queryParam("endDate", endDate);
+            return builder.build();
+        });
+    }
+
+    public String getBusinessOverview(String adminId, String startDate, String endDate) {
+        return executeGet(adminId, uri -> {
+            UriBuilder builder = uri.path("/api/ai/analytics/business-overview");
+            if (StringUtils.hasText(startDate)) builder.queryParam("startDate", startDate);
+            if (StringUtils.hasText(endDate)) builder.queryParam("endDate", endDate);
+            return builder.build();
+        });
+    }
+
+    public String compareBusinessPeriods(
+            String adminId,
+            String currentStartDate,
+            String currentEndDate,
+            String previousStartDate,
+            String previousEndDate) {
+        return executeGet(adminId, uri -> uri.path("/api/ai/analytics/period-comparison")
+                .queryParam("currentStartDate", currentStartDate)
+                .queryParam("currentEndDate", currentEndDate)
+                .queryParam("previousStartDate", previousStartDate)
+                .queryParam("previousEndDate", previousEndDate)
+                .build());
+    }
+
     private String executeGet(String adminId, Function<UriBuilder, URI> uriFunction) {
         if (!tokenProvider.isConfigured()) {
             return "{\"error\":\"AI_INTERNAL_TOKEN_SECRET is not configured\"}";
