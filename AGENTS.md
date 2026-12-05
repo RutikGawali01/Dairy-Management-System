@@ -10,3 +10,4 @@ description: Git workflow rule to verify, commit, and push changes automatically
   3. Commit with a clear, concise message summarizing the change.
   4. Sync with remote (`git pull origin main --no-rebase --no-edit`) and push (`git push origin main`).
   5. If verification fails or a pull conflict occurs, stop and report the issue instead of pushing broken code.
+

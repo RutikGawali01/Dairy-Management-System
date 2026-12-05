@@ -1,19 +1,14 @@
-import { PanelLeft, Plus, Sparkles, Volume2 } from 'lucide-react';
-import type { VoiceOutputMode } from '../types/assistant.types';
+import { PanelLeft, Plus, Sparkles } from 'lucide-react';
 
 interface AssistantHeaderProps {
   onNewConversation: () => void;
   onToggleHistory: () => void;
-  voiceOutputMode: VoiceOutputMode;
-  onChangeVoiceOutputMode: (mode: VoiceOutputMode) => void;
   isLoading: boolean;
 }
 
 export function AssistantHeader({
   onNewConversation,
   onToggleHistory,
-  voiceOutputMode,
-  onChangeVoiceOutputMode,
   isLoading,
 }: AssistantHeaderProps) {
   return (
@@ -41,20 +36,6 @@ export function AssistantHeader({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-gray-200 bg-[#fafbfc]">
-          <Volume2 className="w-3.5 h-3.5 text-[#0052cc]" />
-          <select
-            value={voiceOutputMode}
-            onChange={(e) => onChangeVoiceOutputMode(e.target.value as VoiceOutputMode)}
-            aria-label="Voice output preference"
-            className="bg-transparent text-[11px] font-semibold text-[#091e42] focus:outline-none cursor-pointer"
-          >
-            <option value="TEXT_ONLY">Text Only</option>
-            <option value="TEXT_AND_VOICE">Text + Voice</option>
-            <option value="VOICE_ONLY">Voice Only</option>
-          </select>
-        </div>
-
         <button
           type="button"
           onClick={onNewConversation}

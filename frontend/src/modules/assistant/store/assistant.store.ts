@@ -10,12 +10,30 @@ import type {
 
 const VOICE_MODE_STORAGE_KEY = 'lactoflow_voice_output_mode';
 
-function getInitialVoiceOutputMode(): VoiceOutputMode {
-  if (typeof localStorage === 'undefined') return 'TEXT_ONLY';
-  const saved = localStorage.getItem(VOICE_MODE_STORAGE_KEY);
-  if (saved === 'TEXT_ONLY' || saved === 'VOICE_ONLY' || saved === 'TEXT_AND_VOICE') {
-    return saved;
+function resolveSpeechLanguage(
+  detectedLanguage?: string | null,
+  sampleText?: string | null,
+  fallback?: string | null
+): VoiceLanguage {
+  const norm = (detectedLanguage || '').trim().toLowerCase();
+  if (norm === 'mr' || norm === 'mr-in' || norm === 'marathi') return 'mr';
+  if (norm === 'hi' || norm === 'hi-in' || norm === 'hindi') return 'hi';
+
+  const text = sampleText || '';
+  if (/[\u0900-\u097F]/.test(text)) {
+    if (/[\u0933]|आहे|नाही|आजचे|दाखवा|संकलन|मला|तुमचे|रुपये|झाले/.test(text)) {
+      return 'mr';
+    }
+    return 'hi';
   }
+
+  if (norm === 'en' || norm === 'en-in' || norm === 'english') return 'en';
+  const fb = (fallback || '').trim().toLowerCase();
+  if (fb === 'mr' || fb === 'hi' || fb === 'en') return fb;
+  return 'en';
+}
+
+function getInitialVoiceOutputMode(): VoiceOutputMode {
   return 'TEXT_ONLY';
 }
 
@@ -52,11 +70,12 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     }));
 
     try {
-      const lang = useLanguageStore.getState().language;
+      const lang = resolveSpeechLanguage(undefined, trimmed, useLanguageStore.getState().language);
+      const mode = get().voiceOutputMode;
       const res = await assistantApi.sendMessage({
         message: trimmed,
         conversationId: get().conversationId,
-        voiceOutputMode: get().voiceOutputMode,
+        voiceOutputMode: mode,
         language: lang,
       });
 
@@ -67,6 +86,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
         responseType: res.type || 'TEXT',
         data: res.data ?? null,
         speech: res.speech ?? null,
+        autoPlaySpeech: mode !== 'TEXT_ONLY',
+        metadata: res.metadata ?? null,
         createdAt: new Date().toISOString(),
       };
 
@@ -144,11 +165,14 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
 
       const aiResp = voiceRes.assistantResponse;
       let speech = aiResp?.speech ?? null;
-      const mode = get().voiceOutputMode;
-      if (!speech && mode !== 'TEXT_ONLY' && aiResp?.response) {
+      if (!speech && aiResp?.response) {
         try {
-          const lang = useLanguageStore.getState().language;
-          speech = await assistantApi.generateSpeech(aiResp.response, lang);
+          const speechLang = resolveSpeechLanguage(
+            voiceRes.detectedLanguage,
+            aiResp.response || voiceRes.originalTranscript,
+            useLanguageStore.getState().language
+          );
+          speech = await assistantApi.generateSpeech(aiResp.response, speechLang);
         } catch (ttsErr: any) {
           speech = { success: false, error: ttsErr?.message || 'Speech generation failed' };
         }
@@ -161,6 +185,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
         responseType: aiResp?.type || 'TEXT',
         data: aiResp?.data ?? null,
         speech,
+        autoPlaySpeech: true,
+        metadata: aiResp?.metadata ?? null,
         createdAt: new Date().toISOString(),
       };
 
@@ -199,8 +225,50 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     const pending = get().pendingAction;
     if (!pending || get().isLoading) return;
     const textToSend = pending.originalTranscript || pending.summary;
+    const isVoiceOrigin = pending.tool === 'voice-command';
     set({ pendingAction: null });
-    await get().sendMessage(textToSend);
+    if (!isVoiceOrigin) {
+      await get().sendMessage(textToSend);
+      return;
+    }
+
+    set({ isLoading: true, error: null });
+    try {
+      const lang = resolveSpeechLanguage(
+        pending.detectedLanguage,
+        textToSend,
+        useLanguageStore.getState().language
+      );
+      const res = await assistantApi.sendMessage({
+        message: textToSend,
+        conversationId: get().conversationId,
+        voiceOutputMode: 'TEXT_AND_VOICE',
+        language: lang,
+      });
+
+      const assistantMsg: AssistantMessage = {
+        id: `local-voice-confirmed-${Date.now()}`,
+        role: 'ASSISTANT',
+        content: res.response,
+        responseType: res.type || 'TEXT',
+        data: res.data ?? null,
+        speech: res.speech ?? null,
+        autoPlaySpeech: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      set((state) => ({
+        conversationId: res.conversationId || state.conversationId,
+        messages: [...state.messages, assistantMsg],
+        isLoading: false,
+      }));
+      get().loadConversations().catch(() => undefined);
+    } catch (err: any) {
+      set({
+        isLoading: false,
+        error: err?.message || 'Failed to confirm voice command',
+      });
+    }
   },
 
   cancelPendingAction: () => set({ pendingAction: null }),

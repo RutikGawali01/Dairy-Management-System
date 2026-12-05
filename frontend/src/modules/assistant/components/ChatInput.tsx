@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Mic, RotateCcw, Send, Square, Trash2, Upload } from 'lucide-react';
 import type { RecordedAudio } from '../hooks/useVoiceRecorder';
-import type { VoiceDraft, VoiceLanguage } from '../types/assistant.types';
+import type { VoiceDraft } from '../types/assistant.types';
 
 interface ChatInputProps {
   onSend: (message: string) => void;
@@ -12,8 +12,6 @@ interface ChatInputProps {
   onDiscardVoice: () => void;
   onRetryVoice: () => void;
   onClearDraft: () => void;
-  voiceLanguage: VoiceLanguage;
-  onChangeVoiceLanguage: (lang: VoiceLanguage) => void;
   isLoading: boolean;
   isRecording: boolean;
   recordingDuration: number;
@@ -37,8 +35,6 @@ export function ChatInput({
   onDiscardVoice,
   onRetryVoice,
   onClearDraft,
-  voiceLanguage,
-  onChangeVoiceLanguage,
   isLoading,
   isRecording,
   recordingDuration,
@@ -158,24 +154,11 @@ export function ChatInput({
         </div>
       )}
 
-      {/* Standard text + mic + language input row */}
+      {/* Standard text + mic input row */}
       <form
         onSubmit={handleSubmit}
         className="flex items-center gap-2 max-w-4xl mx-auto"
       >
-        <select
-          value={voiceLanguage}
-          onChange={(e) => onChangeVoiceLanguage(e.target.value as VoiceLanguage)}
-          disabled={isLoading || isRecording}
-          aria-label="Voice language"
-          className="px-2 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-[11px] font-semibold text-[#091e42] focus:outline-none focus:border-[#0052cc] disabled:opacity-50"
-        >
-          <option value="auto">Auto</option>
-          <option value="en">EN</option>
-          <option value="hi">HI</option>
-          <option value="mr">MR</option>
-        </select>
-
         <button
           type="button"
           onClick={isRecording ? onStopRecording : onStartRecording}

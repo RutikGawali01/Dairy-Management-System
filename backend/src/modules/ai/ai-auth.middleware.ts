@@ -24,7 +24,22 @@ declare global {
   }
 }
 
-const ALLOWED_AI_ROLES = new Set(["ADMIN", "MANAGER", "OPERATOR"]);
+const ALLOWED_AI_ROLES = new Set(["OWNER", "ADMIN", "MANAGER", "OPERATOR", "ACCOUNTANT"]);
+
+export function requireAiRoles(...allowedRoles: AiServiceContext["role"][]) {
+  const allowed = new Set(allowedRoles);
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const role = req.aiContext?.role;
+    if (!role || !allowed.has(role)) {
+      return next(
+        new ApiError(403, "Insufficient permissions for this AI business module", {
+          code: "FORBIDDEN_AI_MODULE",
+        })
+      );
+    }
+    return next();
+  };
+}
 
 /**
  * Authenticates short-lived signed internal tokens from smart-dairy-ai-service,

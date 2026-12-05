@@ -1,6 +1,6 @@
 export interface AiServiceContext {
   adminId: string;
-  role: "ADMIN" | "MANAGER" | "OPERATOR";
+  role: "OWNER" | "ADMIN" | "MANAGER" | "OPERATOR" | "ACCOUNTANT";
   actorType: "AI_SERVICE";
   requestId: string;
 }

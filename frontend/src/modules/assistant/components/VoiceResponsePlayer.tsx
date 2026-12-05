@@ -18,6 +18,7 @@ interface VoiceResponsePlayerProps {
   messageId: string;
   text: string;
   initialSpeech?: SpeechInfo | null;
+  autoPlay?: boolean;
 }
 
 function formatAudioTime(sec: number | null): string {
@@ -31,6 +32,7 @@ export function VoiceResponsePlayer({
   messageId,
   text,
   initialSpeech,
+  autoPlay = false,
 }: VoiceResponsePlayerProps) {
   const language = useLanguageStore((s) => s.language);
   const activeAudioMessageId = useAssistantStore((s) => s.activeAudioMessageId);
@@ -50,6 +52,7 @@ export function VoiceResponsePlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  const autoPlayedRef = useRef(false);
 
   const releaseAudio = () => {
     if (audioRef.current) {
@@ -106,7 +109,14 @@ export function VoiceResponsePlayer({
       let currentSpeech = speechInfo;
       if (!currentSpeech || !currentSpeech.success || !currentSpeech.audioUrl || forceRegenerate) {
         if (mountedRef.current) setPlaybackState('generating');
-        currentSpeech = await assistantApi.generateSpeech(text, language);
+        const effectiveLang =
+          currentSpeech?.language ||
+          (/[\u0900-\u097F]/.test(text)
+            ? /[\u0933]|आहे|नाही|आजचे|दाखवा|संकलन|मला|तुमचे|रुपये|झाले/.test(text)
+              ? 'mr'
+              : 'hi'
+            : language);
+        currentSpeech = await assistantApi.generateSpeech(text, effectiveLang);
         if (!mountedRef.current) return;
         setSpeechInfo(currentSpeech);
         if (!currentSpeech.success || !currentSpeech.audioUrl) {
@@ -190,6 +200,13 @@ export function VoiceResponsePlayer({
     setActiveAudioMessageId(null);
     setPlaybackState('idle');
   };
+
+  useEffect(() => {
+    if (autoPlay && !autoPlayedRef.current && initialSpeech?.success && initialSpeech?.audioUrl) {
+      autoPlayedRef.current = true;
+      void loadAndPlay(false);
+    }
+  }, [autoPlay, initialSpeech?.success, initialSpeech?.audioUrl]);
 
   const busy = playbackState === 'generating' || playbackState === 'loading';
 

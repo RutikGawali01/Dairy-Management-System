@@ -3,6 +3,7 @@ import { Bot, ChevronDown, ChevronUp, Mic, User } from 'lucide-react';
 import { useAssistantStore } from '../store/assistant.store';
 import type { AssistantMessage } from '../types/assistant.types';
 import { formatMessageTime } from '../utils/messageFormatter';
+import { MarkdownMessage } from './MarkdownMessage';
 import { ToolResultCard } from './ToolResultCard';
 import { VoiceResponsePlayer } from './VoiceResponsePlayer';
 
@@ -31,10 +32,10 @@ export function ChatMessage({ message }: ChatMessageProps) {
       </div>
 
       <div
-        className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
+        className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
           isUser
-            ? 'bg-[#0052cc] text-white rounded-tr-sm'
-            : 'bg-white text-[#091e42] border border-gray-200 rounded-tl-sm'
+            ? 'max-w-[85%] sm:max-w-[75%] bg-[#0052cc] text-white rounded-tr-sm'
+            : 'max-w-[92%] sm:max-w-[82%] bg-white text-[#091e42] border border-gray-200 rounded-tl-sm'
         }`}
       >
         {isUser && message.isVoice && (
@@ -50,19 +51,34 @@ export function ChatMessage({ message }: ChatMessageProps) {
           <div className="text-[11px] text-gray-500 italic">
             Voice response ready.
           </div>
-        ) : (
+        ) : isUser ? (
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
+        ) : (
+          <MarkdownMessage content={message.content} />
         )}
 
         {!isUser && (
           <ToolResultCard type={message.responseType} data={message.data} />
         )}
 
+        {!isUser &&
+          message.metadata &&
+          message.metadata.isComplete === false &&
+          (message.metadata.unavailableDomains?.length ?? 0) > 0 && (
+            <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+              Partial response — unavailable right now:{' '}
+              <span className="font-semibold">
+                {message.metadata.unavailableDomains?.join(', ')}
+              </span>
+            </div>
+          )}
+
         {showVoicePlayer && (
           <VoiceResponsePlayer
             messageId={message.id}
             text={message.content}
             initialSpeech={message.speech}
+            autoPlay={message.autoPlaySpeech}
           />
         )}
 

@@ -74,5 +74,63 @@ export const aiController = {
     );
     res.status(200).json(new ApiResponse(200, "Daily analytics fetched", data));
   }),
+
+  getPendingPayments: asyncHandler(async (req: Request, res: Response) => {
+    const page = Number(req.query.page || 1);
+    const limit = Number(req.query.limit || 20);
+    const data = await aiService.getPendingPayments(getAdminId(req), page, limit);
+    res.status(200).json(new ApiResponse(200, "Pending payments fetched", data));
+  }),
+
+  getFarmerOutstandingSummary: asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as Record<string, any>;
+    const data = await aiService.getFarmerOutstandingSummary(getAdminId(req), {
+      farmerId: q.farmerId,
+      farmerCode: q.farmerCode !== undefined ? Number(q.farmerCode) : undefined,
+      startDate: q.startDate,
+      endDate: q.endDate,
+      hasMilkCollection: q.hasMilkCollection,
+      hasOutstandingFeed: q.hasOutstandingFeed,
+      hasOutstandingAdvance: q.hasOutstandingAdvance,
+      hasPendingPayment: q.hasPendingPayment,
+      purchasedFeedOnCreditInPeriod: q.purchasedFeedOnCreditInPeriod,
+      milkType: q.milkType,
+      sortBy: q.sortBy || "pendingPayment",
+      sortOrder: q.sortOrder || "desc",
+      page: Number(q.page || 1),
+      limit: Number(q.limit || 20),
+    });
+    res.status(200).json(new ApiResponse(200, "Farmer outstanding summary fetched", data));
+  }),
+
+  getFarmerBusinessSummary: asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as Record<string, any>;
+    const data = await aiService.getFarmerBusinessSummary(
+      getAdminId(req),
+      q.farmerId,
+      q.farmerCode !== undefined ? Number(q.farmerCode) : undefined,
+      q.startDate,
+      q.endDate
+    );
+    res.status(200).json(new ApiResponse(200, "Farmer business summary fetched", data));
+  }),
+
+  getBusinessOverview: asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as Record<string, any>;
+    const data = await aiService.getBusinessOverview(getAdminId(req), q.startDate, q.endDate);
+    res.status(200).json(new ApiResponse(200, "Business overview fetched", data));
+  }),
+
+  compareBusinessPeriods: asyncHandler(async (req: Request, res: Response) => {
+    const q = req.query as Record<string, any>;
+    const data = await aiService.compareBusinessPeriods(
+      getAdminId(req),
+      String(q.currentStartDate),
+      String(q.currentEndDate),
+      String(q.previousStartDate),
+      String(q.previousEndDate)
+    );
+    res.status(200).json(new ApiResponse(200, "Business period comparison fetched", data));
+  }),
 };
 

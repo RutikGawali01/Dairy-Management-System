@@ -43,7 +43,17 @@ export interface AssistantMessage {
   responseType?: AssistantResponseType;
   data?: Record<string, any> | null;
   speech?: SpeechInfo | null;
+  autoPlaySpeech?: boolean;
+  metadata?: AssistantResponseMetadata | null;
   createdAt: string;
+}
+
+export interface AssistantResponseMetadata {
+  availableDomains?: string[];
+  unavailableDomains?: string[];
+  isComplete?: boolean;
+  retrievedAt?: string;
+  resolvedPeriod?: string | null;
 }
 
 export interface ConversationSummary {
@@ -83,6 +93,8 @@ export interface ChatApiResponse {
   type?: AssistantResponseType;
   data?: Record<string, any> | null;
   speech?: SpeechInfo | null;
+  autoPlaySpeech?: boolean;
+  metadata?: AssistantResponseMetadata | null;
 }
 
 export interface VoiceApiResponse {
