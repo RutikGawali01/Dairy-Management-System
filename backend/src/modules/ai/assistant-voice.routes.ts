@@ -5,6 +5,13 @@ import { voiceAudioUpload, voiceUploadLimiter } from "./assistant-voice.middlewa
 
 const router = Router();
 
+router.post("/chat", authMiddleware, assistantVoiceController.handleChat);
+router.post("/chat/stream", authMiddleware, assistantVoiceController.handleChatStream);
+router.get("/conversations", authMiddleware, assistantVoiceController.listConversations);
+router.get("/conversations/:id", authMiddleware, assistantVoiceController.getConversation);
+router.patch("/conversations/:id", authMiddleware, assistantVoiceController.renameConversation);
+router.delete("/conversations/:id", authMiddleware, assistantVoiceController.deleteConversation);
+
 router.post(
   "/voice",
   authMiddleware,
@@ -27,4 +34,3 @@ router.get(
 );
 
 export default router;
-

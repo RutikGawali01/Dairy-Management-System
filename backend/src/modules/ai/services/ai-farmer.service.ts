@@ -14,7 +14,8 @@ export const aiFarmerService = {
     q: string | undefined,
     page: number,
     limit: number,
-    scopeHash = buildScopeHash({ dairyId: adminId, role: "OWNER", actorType: "AI_SERVICE" })
+    scopeHash = buildScopeHash({ dairyId: adminId, role: "OWNER", actorType: "AI_SERVICE" }),
+    includeAdvanceBalance = true
   ): Promise<AiPaginatedResult<AiFarmerDto>> {
     const term = q?.trim().toLowerCase() || "";
     return cache.getOrSetVersioned({
@@ -26,7 +27,7 @@ export const aiFarmerService = {
           dairyId: adminId,
           version,
           scopeHash,
-          filters: { q: term, page, limit },
+          filters: { q: term, page, limit, includeAdvanceBalance },
         }),
       loader: async () => {
         const allCustomers = (await getCustomers(adminId)) as any[];
@@ -51,7 +52,7 @@ export const aiFarmerService = {
           mobile: c.mobile,
           milkType: c.milkType,
           isActive: Boolean(c.isActive),
-          advanceBalance: Number(c.advanceBalance || 0),
+          ...(includeAdvanceBalance ? { advanceBalance: Number(c.advanceBalance || 0) } : {}),
         }));
 
         return {

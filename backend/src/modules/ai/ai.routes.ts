@@ -41,7 +41,7 @@ router.get(
 
 router.get(
   "/farmers/:id/ledger",
-  requireAiRoles("OWNER", "ADMIN", "MANAGER", "OPERATOR", "ACCOUNTANT"),
+  requireAiRoles("OWNER", "ADMIN", "MANAGER", "ACCOUNTANT"),
   validate({ params: farmerLedgerParamsSchema, query: farmerLedgerQuerySchema }),
   aiController.getFarmerLedger
 );

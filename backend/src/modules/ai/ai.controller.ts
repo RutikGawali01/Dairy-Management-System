@@ -44,7 +44,15 @@ export const aiController = {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
     const q = req.query.q as string | undefined;
-    const data = await aiService.searchFarmers(getAdminId(req), q, page, limit, getScopeHash(req));
+    const includeAdvanceBalance = req.aiContext?.role !== "OPERATOR";
+    const data = await aiService.searchFarmers(
+      getAdminId(req),
+      q,
+      page,
+      limit,
+      getScopeHash(req),
+      includeAdvanceBalance
+    );
     res.status(200).json(new ApiResponse(200, "Farmers fetched", data));
   }),
 

@@ -6,13 +6,264 @@ import logger from "../../config/logger.js";
 import { assertValidAudioBuffer } from "./assistant-voice.middleware.js";
 
 const ALLOWED_LANGUAGES = new Set(["en", "hi", "mr", "auto"]);
+const SAFE_RESOURCE_ID = /^[a-zA-Z0-9-]+$/;
+
+function resolveTrustedIdentity(req: Request): {
+  adminId: string;
+  role: string;
+  requestId: string;
+  aiServiceBaseUrl: string;
+  aiServiceApiKey: string;
+} {
+  const adminId = req.user?.id;
+  if (!adminId) {
+    throw new ApiError(401, "Unauthorized access", { code: "UNAUTHORIZED" });
+  }
+  // Server-derived role: Admin accounts own their dairy; never trust client X-USER-ROLE headers.
+  const rawRole = (req.user as { role?: string } | undefined)?.role;
+  const role = rawRole && typeof rawRole === "string" ? rawRole.trim().toUpperCase() : "OWNER";
+  const requestId =
+    (typeof req.headers["x-request-id"] === "string" && req.headers["x-request-id"].trim()) ||
+    resRequestFallback(req);
+  const aiServiceBaseUrl = process.env.AI_SERVICE_URL || "http://localhost:8080";
+  const aiServiceApiKey = process.env.AI_SERVICE_API_KEY || "";
+
+  if (!aiServiceApiKey) {
+    throw new ApiError(503, "AI service credentials are not configured", {
+      code: "AI_SERVICE_UNCONFIGURED",
+    });
+  }
+  return { adminId, role, requestId, aiServiceBaseUrl, aiServiceApiKey };
+}
+
+function resRequestFallback(req: Request): string {
+  return (req as { requestId?: string }).requestId || "gateway-req";
+}
+
+function buildUpstreamHeaders(
+  identity: ReturnType<typeof resolveTrustedIdentity>,
+  extra?: Record<string, string>
+): Record<string, string> {
+  return {
+    "X-API-KEY": identity.aiServiceApiKey,
+    "X-DAIRY-ID": identity.adminId,
+    "X-USER-ID": identity.adminId,
+    "X-USER-ROLE": identity.role,
+    "X-Request-ID": identity.requestId,
+    ...extra,
+  };
+}
 
 export const assistantVoiceController = {
-  handleVoice: asyncHandler(async (req: Request, res: Response) => {
-    const adminId = req.user?.id;
-    if (!adminId) {
-      throw new ApiError(401, "Unauthorized access", { code: "UNAUTHORIZED" });
+  handleChat: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 35000);
+
+    const payload = {
+      message: req.body?.message,
+      conversationId: req.body?.conversationId ?? null,
+      voiceOutputMode: req.body?.voiceOutputMode,
+      language: req.body?.language,
+      voice: req.body?.voice,
+      tenantId: identity.adminId,
+      userId: identity.adminId,
+    };
+
+    let aiResponse: globalThis.Response;
+    try {
+      aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/chat`, {
+        method: "POST",
+        headers: buildUpstreamHeaders(identity, { "Content-Type": "application/json" }),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      logger.error("Failed to reach Spring Boot AI chat endpoint", {
+        adminId: identity.adminId,
+        requestId: identity.requestId,
+        error: err?.name === "AbortError" ? "TIMEOUT" : "UPSTREAM_UNREACHABLE",
+      });
+      throw new ApiError(503, "AI assistant service is temporarily unavailable", {
+        code: "AI_CHAT_UNAVAILABLE",
+      });
+    } finally {
+      clearTimeout(timeout);
     }
+
+    const raw = await aiResponse.text();
+    let parsed: any = {};
+    try {
+      parsed = raw ? JSON.parse(raw) : {};
+    } catch {
+      parsed = {};
+    }
+
+    if (!aiResponse.ok) {
+      throw new ApiError(
+        aiResponse.status >= 400 && aiResponse.status < 500 ? aiResponse.status : 503,
+        aiResponse.status === 400 ? parsed?.detail || "Invalid assistant request" : "AI assistant request failed",
+        { code: "AI_CHAT_ERROR" }
+      );
+    }
+
+    res.status(200).json(parsed);
+  }),
+
+  handleChatStream: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 35000);
+
+    req.on("close", () => {
+      controller.abort();
+    });
+
+    const payload = {
+      message: req.body?.message,
+      conversationId: req.body?.conversationId ?? null,
+      voiceOutputMode: req.body?.voiceOutputMode,
+      language: req.body?.language,
+      voice: req.body?.voice,
+      tenantId: identity.adminId,
+      userId: identity.adminId,
+    };
+
+    let aiResponse: globalThis.Response;
+    try {
+      aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/chat/stream`, {
+        method: "POST",
+        headers: buildUpstreamHeaders(identity, {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        }),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      clearTimeout(timeout);
+      logger.error("Failed to open Spring Boot AI SSE stream", {
+        adminId: identity.adminId,
+        requestId: identity.requestId,
+        error: err?.name === "AbortError" ? "TIMEOUT" : "UPSTREAM_UNREACHABLE",
+      });
+      throw new ApiError(503, "AI assistant stream is temporarily unavailable", {
+        code: "AI_STREAM_UNAVAILABLE",
+      });
+    }
+
+    if (!aiResponse.ok || !aiResponse.body) {
+      clearTimeout(timeout);
+      throw new ApiError(
+        aiResponse.status >= 400 && aiResponse.status < 500 ? aiResponse.status : 503,
+        "AI assistant stream failed",
+        { code: "AI_STREAM_ERROR" }
+      );
+    }
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    const reader = aiResponse.body.getReader();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && !res.writableEnded) {
+          res.write(Buffer.from(value));
+        }
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        logger.warn("SSE proxy stream interrupted", {
+          adminId: identity.adminId,
+          requestId: identity.requestId,
+        });
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  }),
+
+  listConversations: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/conversations`, {
+      method: "GET",
+      headers: buildUpstreamHeaders(identity),
+    });
+    if (!aiResponse.ok) {
+      throw new ApiError(503, "Unable to load conversations", { code: "AI_CONVERSATIONS_ERROR" });
+    }
+    const data = await aiResponse.json();
+    res.status(200).json(data);
+  }),
+
+  getConversation: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const id = String(req.params.id || "").trim();
+    if (!id || !SAFE_RESOURCE_ID.test(id)) {
+      throw new ApiError(400, "Invalid conversation identifier", { code: "INVALID_CONVERSATION_ID" });
+    }
+    const aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/conversations/${id}`, {
+      method: "GET",
+      headers: buildUpstreamHeaders(identity),
+    });
+    if (!aiResponse.ok) {
+      throw new ApiError(aiResponse.status === 404 ? 404 : 503, "Conversation not found or unavailable", {
+        code: "AI_CONVERSATION_ERROR",
+      });
+    }
+    const data = await aiResponse.json();
+    res.status(200).json(data);
+  }),
+
+  renameConversation: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const id = String(req.params.id || "").trim();
+    if (!id || !SAFE_RESOURCE_ID.test(id)) {
+      throw new ApiError(400, "Invalid conversation identifier", { code: "INVALID_CONVERSATION_ID" });
+    }
+    const aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/conversations/${id}`, {
+      method: "PATCH",
+      headers: buildUpstreamHeaders(identity, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ title: req.body?.title }),
+    });
+    if (!aiResponse.ok) {
+      throw new ApiError(aiResponse.status === 404 ? 404 : 400, "Unable to rename conversation", {
+        code: "AI_CONVERSATION_ERROR",
+      });
+    }
+    const data = await aiResponse.json();
+    res.status(200).json(data);
+  }),
+
+  deleteConversation: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const id = String(req.params.id || "").trim();
+    if (!id || !SAFE_RESOURCE_ID.test(id)) {
+      throw new ApiError(400, "Invalid conversation identifier", { code: "INVALID_CONVERSATION_ID" });
+    }
+    const aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/conversations/${id}`, {
+      method: "DELETE",
+      headers: buildUpstreamHeaders(identity),
+    });
+    if (!aiResponse.ok) {
+      throw new ApiError(aiResponse.status === 404 ? 404 : 503, "Unable to delete conversation", {
+        code: "AI_CONVERSATION_ERROR",
+      });
+    }
+    res.status(204).send();
+  }),
+
+  handleVoice: asyncHandler(async (req: Request, res: Response) => {
+    const identity = resolveTrustedIdentity(req);
+    const adminId = identity.adminId;
 
     const file = assertValidAudioBuffer(req.file);
 
@@ -51,13 +302,9 @@ export const assistantVoiceController = {
 
     let aiResponse: globalThis.Response;
     try {
-      aiResponse = await fetch(`${aiServiceBaseUrl}/api/assistant/voice`, {
+      aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/voice`, {
         method: "POST",
-        headers: {
-          "X-API-KEY": aiServiceApiKey,
-          "X-DAIRY-ID": adminId,
-          "X-USER-ID": adminId,
-        },
+        headers: buildUpstreamHeaders(identity),
         body: formData,
         signal: controller.signal,
       });
@@ -129,18 +376,14 @@ export const assistantVoiceController = {
       });
     }
 
+    const identity = resolveTrustedIdentity(req);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20000);
     let aiResponse: globalThis.Response;
     try {
-      aiResponse = await fetch(`${aiServiceBaseUrl}/api/assistant/speech`, {
+      aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/speech`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-API-KEY": aiServiceApiKey,
-          "X-DAIRY-ID": adminId,
-          "X-USER-ID": adminId,
-        },
+        headers: buildUpstreamHeaders(identity, { "Content-Type": "application/json" }),
         body: JSON.stringify({ text, language, voice }),
         signal: controller.signal,
       });
@@ -194,17 +437,14 @@ export const assistantVoiceController = {
       });
     }
 
+    const identity = resolveTrustedIdentity(req);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let aiResponse: globalThis.Response;
     try {
-      aiResponse = await fetch(`${aiServiceBaseUrl}/api/assistant/speech/audio/${audioId}`, {
+      aiResponse = await fetch(`${identity.aiServiceBaseUrl}/api/assistant/speech/audio/${audioId}`, {
         method: "GET",
-        headers: {
-          "X-API-KEY": aiServiceApiKey,
-          "X-DAIRY-ID": adminId,
-          "X-USER-ID": adminId,
-        },
+        headers: buildUpstreamHeaders(identity),
         signal: controller.signal,
       });
     } catch {

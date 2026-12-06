@@ -34,7 +34,7 @@ export interface AiFarmerDto {
   mobile: string;
   milkType: string;
   isActive: boolean;
-  advanceBalance: number;
+  advanceBalance?: number;
 }
 
 export interface AiFeedStockDto {
