@@ -22,11 +22,13 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./
 
+RUN mkdir -p /app/logs && chown -R node:node /app
+
 USER node
 EXPOSE 5000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:5000/health/live || exit 1
+  CMD sh -c "wget -qO- http://127.0.0.1:${PORT:-5000}/health || exit 1"
 
 CMD ["node", "dist/server.js"]
 

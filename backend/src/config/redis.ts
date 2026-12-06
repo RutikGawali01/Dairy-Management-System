@@ -19,12 +19,13 @@ export const redis: RedisClientType =
       process.env.REDIS_URL ??
       "redis://127.0.0.1:6379",
     socket: {
-      connectTimeout: 2000,
+      connectTimeout: 5000,
       reconnectStrategy(retries) {
         // Bounded exponential backoff (max 30s) so Redis recovers automatically after outages
         return Math.min(retries * 1000, 30000);
       },
     },
+    pingInterval: 30000,
     
   });
 
@@ -88,6 +89,11 @@ redis.on(
 
 export const connectRedis =
   async (): Promise<void> => {
+    if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL?.trim()) {
+      connected = false;
+      logger.warn("REDIS_URL not configured in production; continuing with in-memory cache fallback");
+      return;
+    }
 
     try {
 

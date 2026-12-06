@@ -25,11 +25,13 @@ function resolveTrustedIdentity(req: Request): {
   const requestId =
     (typeof req.headers["x-request-id"] === "string" && req.headers["x-request-id"].trim()) ||
     resRequestFallback(req);
-  const aiServiceBaseUrl = process.env.AI_SERVICE_URL || "http://localhost:8080";
+  const rawAiUrl = process.env.AI_SERVICE_URL?.trim();
+  const aiServiceBaseUrl =
+    rawAiUrl || (process.env.NODE_ENV === "production" ? "" : "http://localhost:8080");
   const aiServiceApiKey = process.env.AI_SERVICE_API_KEY || "";
 
-  if (!aiServiceApiKey) {
-    throw new ApiError(503, "AI service credentials are not configured", {
+  if (!aiServiceBaseUrl || !aiServiceApiKey) {
+    throw new ApiError(503, "AI service is not configured", {
       code: "AI_SERVICE_UNCONFIGURED",
     });
   }
@@ -275,14 +277,8 @@ export const assistantVoiceController = {
         : undefined;
     const confirmed = req.body?.confirmed === "true" || req.body?.confirmed === true;
 
-    const aiServiceBaseUrl = process.env.AI_SERVICE_URL || "http://localhost:8080";
-    const aiServiceApiKey = process.env.AI_SERVICE_API_KEY || "";
-
-    if (!aiServiceApiKey) {
-      throw new ApiError(503, "AI voice service credentials are not configured", {
-        code: "AI_SERVICE_UNCONFIGURED",
-      });
-    }
+    const aiServiceBaseUrl = identity.aiServiceBaseUrl;
+    const aiServiceApiKey = identity.aiServiceApiKey;
 
     const formData = new FormData();
     const audioBlob = new Blob([new Uint8Array(file.buffer)], {
@@ -368,14 +364,6 @@ export const assistantVoiceController = {
       ? req.body.voice.trim()
       : "default";
 
-    const aiServiceBaseUrl = process.env.AI_SERVICE_URL || "http://localhost:8080";
-    const aiServiceApiKey = process.env.AI_SERVICE_API_KEY || "";
-    if (!aiServiceApiKey) {
-      throw new ApiError(503, "AI speech service credentials are not configured", {
-        code: "AI_SERVICE_UNCONFIGURED",
-      });
-    }
-
     const identity = resolveTrustedIdentity(req);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20000);
@@ -427,14 +415,6 @@ export const assistantVoiceController = {
     const audioId = String(req.params.audioId || "").trim();
     if (!audioId || !/^[a-zA-Z0-9-]+$/.test(audioId)) {
       throw new ApiError(400, "Invalid audio identifier", { code: "INVALID_AUDIO_ID" });
-    }
-
-    const aiServiceBaseUrl = process.env.AI_SERVICE_URL || "http://localhost:8080";
-    const aiServiceApiKey = process.env.AI_SERVICE_API_KEY || "";
-    if (!aiServiceApiKey) {
-      throw new ApiError(503, "AI speech service credentials are not configured", {
-        code: "AI_SERVICE_UNCONFIGURED",
-      });
     }
 
     const identity = resolveTrustedIdentity(req);

@@ -11,8 +11,12 @@ import path from "path";
 
 const logDir = path.resolve("logs");
 
-if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
+try {
+    if (!fs.existsSync(logDir)) {
+        fs.mkdirSync(logDir, { recursive: true });
+    }
+} catch {
+    // Ignore if filesystem is read-only; console transport still logs to stdout/stderr
 }
 
 /**

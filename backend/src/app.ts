@@ -15,15 +15,25 @@ import { prisma } from "./db/index.js";
 import { isRedisConnected } from "./config/redis.js";
 
 const app = express();
-  
+
+app.set("trust proxy", 1);
+
+const isProduction = process.env.NODE_ENV === "production";
+
 const allowedOrigins = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "http://localhost:5174",
-  "http://127.0.0.1:5174",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-  ...(process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim()) : []),
+  ...(isProduction
+    ? []
+    : [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+      ]),
+  ...(process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean)
+    : []),
 ];
 
 app.use(
@@ -34,7 +44,7 @@ app.use(
 
       if (
         allowedOrigins.includes(origin) ||
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+        (!isProduction && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
       ) {
         return callback(null, true);
       }
@@ -62,6 +72,14 @@ app.use(morgan("dev"));
 app.use(hpp());
 
 app.use(requestMetricsMiddleware);
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    status: "UP",
+    service: "dairy-backend",
+    timestamp: new Date().toISOString(),
+  });
+});
 
 app.get("/health/live", (_req, res) => {
   res.status(200).json({

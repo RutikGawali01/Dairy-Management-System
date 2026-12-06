@@ -36,7 +36,7 @@ const startServer = async () => {
             );
         }
 
-        // await connectRedis();
+        await connectRedis();
 
         const server = app.listen(
             PORT, "0.0.0.0",
@@ -58,7 +58,14 @@ const startServer = async () => {
                 `🛑 ${signal} received`
             );
 
+            const forceTimer = setTimeout(() => {
+                logger.error("Forced shutdown after timeout");
+                process.exit(1);
+            }, 10000);
+            forceTimer.unref();
+
             server.close(async () => {
+                clearTimeout(forceTimer);
                 await prisma.$disconnect();
                 await disconnectRedis();
 
