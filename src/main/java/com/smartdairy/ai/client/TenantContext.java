@@ -9,7 +9,7 @@ import org.springframework.util.StringUtils;
  */
 public final class TenantContext {
 
-    public static final String DEFAULT_ROLE = "OWNER";
+    public static final String DEFAULT_ROLE = "OPERATOR";
     public static final String DEFAULT_USER_ID = "default-user";
 
     private static final ThreadLocal<String> CURRENT_TENANT = new ThreadLocal<>();

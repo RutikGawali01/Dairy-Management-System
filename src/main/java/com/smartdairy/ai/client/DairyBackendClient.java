@@ -10,6 +10,7 @@ import org.springframework.web.util.UriBuilder;
 
 import java.net.URI;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Typed HTTP client for calling the Smart Dairy Node.js {@code /api/ai/*} integration endpoints
@@ -19,7 +20,8 @@ import java.util.function.Function;
 public class DairyBackendClient {
 
     private static final Logger log = LoggerFactory.getLogger(DairyBackendClient.class);
-    private static final String DEFAULT_ROLE = "ADMIN";
+    private static final String DEFAULT_ROLE = "OPERATOR";
+    private static final Pattern SAFE_ID_OR_CODE = Pattern.compile("^[a-zA-Z0-9_-]{1,64}$");
 
     private final RestClient restClient;
     private final InternalServiceTokenProvider tokenProvider;
@@ -71,11 +73,15 @@ public class DairyBackendClient {
 
     @CircuitBreaker(name = "dairyBackend", fallbackMethod = "fallbackFarmerLedger")
     public String getFarmerLedger(String adminId, String idOrCode, String startDate, String endDate) {
+        if (!StringUtils.hasText(idOrCode) || !SAFE_ID_OR_CODE.matcher(idOrCode.trim()).matches()) {
+            throw new IllegalArgumentException("Invalid farmer identifier format");
+        }
+        String safeId = idOrCode.trim();
         return executeGet(adminId, uri -> {
             UriBuilder builder = uri.path("/api/ai/farmers/{id}/ledger");
             if (StringUtils.hasText(startDate)) builder.queryParam("startDate", startDate);
             if (StringUtils.hasText(endDate)) builder.queryParam("endDate", endDate);
-            return builder.build(idOrCode);
+            return builder.build(safeId);
         });
     }
 
@@ -253,6 +259,33 @@ public class DairyBackendClient {
 
     @SuppressWarnings("unused")
     private String fallbackDailyAnalytics(String adminId, String startDate, String endDate, int page, int limit, Throwable throwable) {
+        return fallbackApiCall(adminId, page, limit, throwable);
+    }
+
+    @SuppressWarnings("unused")
+    private String backendFallback(String adminId, String startDate, String endDate, Throwable throwable) {
+        log.warn("Dairy backend analytics call failed for tenant '{}': {}", adminId, throwable.getMessage());
+        return "{\"error\":\"Dairy backend is temporarily unavailable\"}";
+    }
+
+    @SuppressWarnings("unused")
+    private String backendFallback(String adminId, String a, Integer b, String c, String d, Throwable throwable) {
+        log.warn("Dairy backend farmer summary failed for tenant '{}': {}", adminId, throwable.getMessage());
+        return "{\"error\":\"Dairy backend is temporarily unavailable\"}";
+    }
+
+    @SuppressWarnings("unused")
+    private String backendFallback(String adminId, String a, String b, String c, String d, Throwable throwable) {
+        log.warn("Dairy backend period comparison failed for tenant '{}': {}", adminId, throwable.getMessage());
+        return "{\"error\":\"Dairy backend is temporarily unavailable\"}";
+    }
+
+    @SuppressWarnings("unused")
+    private String backendFallback(
+            String adminId, String farmerId, Integer farmerCode, String startDate, String endDate,
+            Boolean hasMilkCollection, Boolean hasOutstandingFeed, Boolean hasOutstandingAdvance,
+            Boolean hasPendingPayment, Boolean purchasedFeedOnCreditInPeriod, String milkType,
+            String sortBy, String sortOrder, int page, int limit, Throwable throwable) {
         return fallbackApiCall(adminId, page, limit, throwable);
     }
 }

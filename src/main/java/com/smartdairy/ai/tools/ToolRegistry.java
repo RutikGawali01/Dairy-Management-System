@@ -107,11 +107,16 @@ public class ToolRegistry {
         for (ToolCallback callback : ToolCallbacks.from(toolBean)) {
             String name = callback.getToolDefinition().name();
             String description = callback.getToolDefinition().description();
+            Set<String> effectiveRoles = ("getFarmerLedger".equals(name)
+                    || "getFarmerBalance".equals(name)
+                    || "getFarmerHistory".equals(name))
+                    ? FINANCE_ROLES
+                    : requiredRoles;
             ToolMetadata metadata = new ToolMetadata(
                     name,
                     domain,
                     description,
-                    requiredRoles,
+                    effectiveRoles,
                     true,
                     timeout,
                     maxResultBytes,

@@ -62,13 +62,13 @@ public class ToolExecutionHelper {
             recordExecution(tenantId, domain, action, false, ex.getMessage());
             return ToolResult.error(domain, action, ex.getMessage());
         } catch (RestClientResponseException ex) {
-            log.warn("Backend HTTP {} in [{}.{}]: {}", ex.getStatusCode().value(), domain, action, ex.getResponseBodyAsString());
+            log.warn("Backend HTTP {} in [{}.{}]", ex.getStatusCode().value(), domain, action);
             String message = extractBackendMessage(ex);
             recordExecution(tenantId, domain, action, false, message);
             return ToolResult.error(domain, action, message);
         } catch (Exception ex) {
-            log.error("Unexpected error in [{}.{}]: {}", domain, action, ex.getMessage(), ex);
-            String msg = "Unable to complete " + action + ": " + ex.getMessage();
+            log.error("Unexpected error in [{}.{}]: {}", domain, action, ex.getClass().getSimpleName());
+            String msg = "Unable to complete " + action + " right now.";
             recordExecution(tenantId, domain, action, false, msg);
             return ToolResult.error(domain, action, msg);
         }

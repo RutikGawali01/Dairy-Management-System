@@ -8,6 +8,8 @@ import com.smartdairy.ai.exception.ResourceNotFoundException;
 import com.smartdairy.ai.repository.AiConversationRepository;
 import com.smartdairy.ai.repository.AiMessageRepository;
 import com.smartdairy.ai.repository.AiToolExecutionRepository;
+import com.smartdairy.ai.security.SecurityAuditService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,12 @@ public class ConversationService {
     private final AiMessageRepository messageRepository;
     private final AiToolExecutionRepository toolExecutionRepository;
     private final Duration conversationTtl;
+    private SecurityAuditService securityAuditService;
+
+    @Autowired(required = false)
+    public void setSecurityAuditService(SecurityAuditService securityAuditService) {
+        this.securityAuditService = securityAuditService;
+    }
 
     public ConversationService(
             AiConversationRepository conversationRepository,
@@ -46,7 +54,15 @@ public class ConversationService {
         if (StringUtils.hasText(conversationId)) {
             AiConversationEntity existing = conversationRepository
                     .findByIdAndDairyIdAndUserId(conversationId.trim(), dairyId, userId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Conversation not found or access denied"));
+                    .orElseThrow(() -> {
+                        if (securityAuditService != null) {
+                            securityAuditService.logEvent(
+                                    "CONVERSATION_ACCESS_DENIED", null, userId, dairyId, null,
+                                    "conversation:" + conversationId.trim(), "DENIED",
+                                    "Conversation not found or ownership mismatch");
+                        }
+                        return new ResourceNotFoundException("Conversation not found or access denied");
+                    });
 
             if (existing.getExpiresAt().isBefore(now)) {
                 throw new ResourceNotFoundException("Conversation has expired. Start a new conversation.");
@@ -119,7 +135,15 @@ public class ConversationService {
     private AiConversationEntity requireOwnedConversation(String id, String dairyId, String userId) {
         AiConversationEntity conversation = conversationRepository
                 .findByIdAndDairyIdAndUserId(id, dairyId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found or access denied"));
+                .orElseThrow(() -> {
+                    if (securityAuditService != null) {
+                        securityAuditService.logEvent(
+                                "CONVERSATION_ACCESS_DENIED", null, userId, dairyId, null,
+                                "conversation:" + id, "DENIED",
+                                "Conversation not found or ownership mismatch");
+                    }
+                    return new ResourceNotFoundException("Conversation not found or access denied");
+                });
         if (conversation.getExpiresAt().isBefore(Instant.now())) {
             throw new ResourceNotFoundException("Conversation has expired");
         }

@@ -44,6 +44,17 @@ public class ToolExecutionGuard {
         Instant now = Instant.now();
         Instant cutoff = now.minusSeconds(60);
 
+        if (requestWindows.size() > 1000) {
+            requestWindows.entrySet().removeIf(entry -> {
+                synchronized (entry.getValue()) {
+                    while (!entry.getValue().isEmpty() && entry.getValue().peekFirst().isBefore(cutoff)) {
+                        entry.getValue().pollFirst();
+                    }
+                    return entry.getValue().isEmpty();
+                }
+            });
+        }
+
         Deque<Instant> window = requestWindows.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (window) {
             while (!window.isEmpty() && window.peekFirst().isBefore(cutoff)) {

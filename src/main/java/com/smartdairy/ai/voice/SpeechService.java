@@ -155,9 +155,12 @@ public class SpeechService {
             String userQuery) {
         try {
             return generateSpeech(rawText, language, voice, dairyId, userId, userQuery);
-        } catch (Exception ex) {
+        } catch (AiServiceException | InvalidVoiceInputException ex) {
             log.warn("Non-blocking TTS failure for dairy '{}': {}", dairyId, ex.getMessage());
             return SpeechResponse.failed(resolveLanguageSafe(language), ex.getMessage());
+        } catch (Exception ex) {
+            log.warn("Non-blocking TTS failure for dairy '{}': {}", dairyId, ex.getClass().getSimpleName());
+            return SpeechResponse.failed(resolveLanguageSafe(language), "Voice playback is temporarily unavailable.");
         }
     }
 

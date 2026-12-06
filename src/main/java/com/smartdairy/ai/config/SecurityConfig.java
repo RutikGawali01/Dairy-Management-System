@@ -2,6 +2,7 @@ package com.smartdairy.ai.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.DispatcherType;
+import com.smartdairy.ai.security.SecurityAuditService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +49,13 @@ public class SecurityConfig {
     @Value("${smartdairy.security.api-key:}")
     private String configuredApiKey;
 
+    private SecurityAuditService securityAuditService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSecurityAuditService(SecurityAuditService securityAuditService) {
+        this.securityAuditService = securityAuditService;
+    }
+
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(ObjectMapper objectMapper) {
@@ -76,7 +84,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-API-KEY", "X-DAIRY-ID", "X-USER-ID", "X-USER-ROLE", "X-Request-ID"));
+        config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-Request-ID"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -105,6 +113,18 @@ public class SecurityConfig {
 
                 String providedKey = request.getHeader(API_KEY_HEADER);
                 if (!StringUtils.hasText(providedKey) || !constantTimeEquals(configuredApiKey, providedKey)) {
+                    if (securityAuditService != null) {
+                        securityAuditService.logEvent(
+                                "INVALID_SERVICE_AUTH",
+                                request.getHeader("X-Request-ID"),
+                                request.getHeader("X-USER-ID"),
+                                request.getHeader("X-DAIRY-ID"),
+                                request.getHeader("X-USER-ROLE"),
+                                request.getRequestURI(),
+                                "DENIED",
+                                "Invalid or missing service API key"
+                        );
+                    }
                     writeUnauthorized(response, request, "Invalid or missing API key");
                     return;
                 }

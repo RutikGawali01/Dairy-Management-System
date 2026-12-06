@@ -53,8 +53,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AiServiceException.class)
     public ProblemDetail handleAiServiceException(AiServiceException ex) {
-        log.error("AI service error: {}", ex.getMessage(), ex);
-        return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, "AI Service Unavailable", ex.getMessage());
+        log.error("AI service error: {}", ex.getMessage());
+        return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, "AI Service Unavailable", "AI service is temporarily unavailable. Please try again.");
     }
 
     @ExceptionHandler(Exception.class)

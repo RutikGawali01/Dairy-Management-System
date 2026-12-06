@@ -43,7 +43,14 @@ public class AiConfig {
     public RestClient dairyBackendRestClient(
             @Value("${smartdairy.backend.base-url:http://localhost:5000}") String baseUrl,
             ExecutionProperties executionProperties) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(java.net.HttpURLConnection connection, String httpMethod)
+                    throws java.io.IOException {
+                super.prepareConnection(connection, httpMethod);
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
         requestFactory.setReadTimeout(executionProperties.getBackendRequestTimeout());
 

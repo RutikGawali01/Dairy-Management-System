@@ -2,6 +2,7 @@ package com.smartdairy.ai.execution;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartdairy.ai.client.TenantContext;
+import com.smartdairy.ai.security.SecurityAuditService;
 import com.smartdairy.ai.tools.ToolRegistry;
 import com.smartdairy.ai.tools.dto.ToolResult;
 import com.smartdairy.ai.tools.registry.ToolDefinition;
@@ -48,6 +49,12 @@ public class ToolExecutionEngine {
     private final ObjectMapper objectMapper;
     private final AsyncTaskExecutor toolExecutor;
     private final MeterRegistry meterRegistry;
+    private SecurityAuditService securityAuditService;
+
+    @Autowired(required = false)
+    public void setSecurityAuditService(SecurityAuditService securityAuditService) {
+        this.securityAuditService = securityAuditService;
+    }
 
     @Autowired
     public ToolExecutionEngine(
@@ -413,6 +420,22 @@ public class ToolExecutionEngine {
                 result.attempts(),
                 result.durationMs(),
                 result.errorCategory());
+
+        if (securityAuditService != null && (
+                result.status() == ToolStatus.PERMISSION_DENIED
+                        || result.status() == ToolStatus.EXECUTION_LIMIT_REACHED
+                        || "UNKNOWN_TOOL".equals(result.errorCategory()))) {
+            securityAuditService.logEvent(
+                    result.status() == ToolStatus.PERMISSION_DENIED ? "UNAUTHORIZED_TOOL" : result.errorCategory(),
+                    context.getRequestId(),
+                    context.getUserId(),
+                    context.getTenantId(),
+                    context.getRole(),
+                    result.toolName(),
+                    "DENIED",
+                    result.errorMessage()
+            );
+        }
 
         if (meterRegistry != null) {
             meterRegistry.counter("smartdairy.ai.tool.executions",
