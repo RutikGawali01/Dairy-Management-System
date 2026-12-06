@@ -70,13 +70,46 @@ async function run() {
   });
 
   await test('Test 4: Server-side pagination returns accurate pages and totals', async () => {
-    const p1 = await FarmerSelectorService.listFarmersForBilling(admin.id, { page: 1, limit: 3 });
-    const p2 = await FarmerSelectorService.listFarmersForBilling(admin.id, { page: 2, limit: 3 });
-    assert.strictEqual(p1.farmers.length, 3);
-    assert.strictEqual(p1.pagination.page, 1);
-    assert.strictEqual(p1.pagination.limit, 3);
-    assert(p1.pagination.total >= 8);
-    assert.notStrictEqual(p1.farmers[0].id, p2.farmers[0].id);
+    const tempCodes = [99401, 99402];
+    const tempMobiles = ['9000099401', '9000099402'];
+    await prisma.customer.deleteMany({
+      where: { adminId: admin.id, code: { in: tempCodes } },
+    });
+
+    const createdIds: string[] = [];
+    try {
+      for (let i = 0; i < tempCodes.length; i++) {
+        const created = await prisma.customer.create({
+          data: {
+            adminId: admin.id,
+            code: tempCodes[i],
+            name: `Pagination Fixture ${i + 1}`,
+            mobile: tempMobiles[i],
+            milkType: 'COW',
+            isActive: true,
+          },
+        });
+        createdIds.push(created.id);
+      }
+
+      const expectedTotal = await prisma.customer.count({
+        where: { adminId: admin.id, isActive: true },
+      });
+
+      const p1 = await FarmerSelectorService.listFarmersForBilling(admin.id, { page: 1, limit: 3 });
+      const p2 = await FarmerSelectorService.listFarmersForBilling(admin.id, { page: 2, limit: 3 });
+      assert.strictEqual(p1.farmers.length, 3);
+      assert.strictEqual(p2.farmers.length, 3);
+      assert.strictEqual(p1.pagination.page, 1);
+      assert.strictEqual(p1.pagination.limit, 3);
+      assert.strictEqual(p1.pagination.total, expectedTotal);
+      assert(p1.pagination.total >= 8);
+      assert.notStrictEqual(p1.farmers[0].id, p2.farmers[0].id);
+    } finally {
+      if (createdIds.length > 0) {
+        await prisma.customer.deleteMany({ where: { id: { in: createdIds } } });
+      }
+    }
   });
 
   await test('Test 5: Dairy-level tenant isolation prevents cross-dairy exposure', async () => {

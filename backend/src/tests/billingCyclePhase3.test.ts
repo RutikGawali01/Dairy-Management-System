@@ -19,11 +19,11 @@ console.log('===================================================================
 console.log('SMART DAIRY — PHASE 3: PAYMENT CYCLE UNIT & VALIDATION TEST SUITE');
 console.log('================================================================================\n');
 
-test('Test 1: getSupportedCycles returns TEN_DAY, FIFTEEN_DAY, MONTHLY, CUSTOM', () => {
+test('Test 1: getSupportedCycles returns DAILY, WEEKLY, TEN_DAY, FIFTEEN_DAY, MONTHLY, CUSTOM', () => {
   const res = BillingCycleService.getSupportedCycles('admin-1');
   assert.deepStrictEqual(
     res.cycles.map((c) => c.type),
-    ['TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM']
+    ['DAILY', 'WEEKLY', 'TEN_DAY', 'FIFTEEN_DAY', 'MONTHLY', 'CUSTOM']
   );
 });
 

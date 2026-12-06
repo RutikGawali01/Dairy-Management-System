@@ -169,7 +169,7 @@ async function run() {
     assert.throws(() =>
       billingPreviewRequestSchema.parse({
         farmerId: farmer.id,
-        cycleType: 'WEEKLY',
+        cycleType: 'QUARTERLY',
         startDate,
         endDate,
       })
