@@ -43,16 +43,10 @@ export async function request<T = any>(
     headers['Content-Type'] = 'application/json';
   }
 
-  // Optional in-memory / fallback token
-  const token = localStorage.getItem('token');
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
   const config: RequestInit = {
     method,
     headers,
-    credentials: 'include', // Send and receive HttpOnly cookies across origins
+    credentials: 'include', // Strictly use HttpOnly cookies across origins
   };
 
   if (body) {

@@ -22,14 +22,6 @@ const nodeGatewayAxios: AxiosInstance = axios.create({
   },
 });
 
-nodeGatewayAxios.interceptors.request.use((config) => {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
-  if (token) {
-    config.headers['Authorization'] = `Bearer ${token}`;
-  }
-  return config;
-});
-
 function extractErrorMessage(err: any): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as any;
@@ -67,10 +59,6 @@ export const assistantApi = {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     };
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
 
     const res = await fetch(`${NODE_API_BASE_URL}/api/assistant/chat/stream`, {
       method: 'POST',
