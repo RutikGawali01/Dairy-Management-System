@@ -3,6 +3,7 @@ package com.smartdairy.ai.exception;
 import com.smartdairy.ai.voice.InvalidVoiceInputException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -67,6 +68,10 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);
         problem.setProperty("timestamp", Instant.now().toString());
+        String correlationId = MDC.get("requestId");
+        if (correlationId != null && !correlationId.isBlank()) {
+            problem.setProperty("correlationId", correlationId);
+        }
         return problem;
     }
 }

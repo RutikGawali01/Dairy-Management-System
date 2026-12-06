@@ -44,26 +44,43 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  metrics:
+    distribution:
+      percentiles-histogram:
+        smartdairy.ai.request.duration: true
+      percentiles:
+        smartdairy.ai.request.duration: 0.5,0.95,0.99
 
 resilience4j:
   circuitbreaker:
+    configs:
+      default:
+        minimum-number-of-calls: 5
+        ignore-exceptions:
+          - java.lang.IllegalArgumentException
+          - com.smartdairy.ai.exception.ResourceNotFoundException
+          - com.smartdairy.ai.voice.InvalidVoiceInputException
     instances:
       llmAssistant:
+        base-config: default
         sliding-window-size: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 3
       dairyBackend:
+        base-config: default
         sliding-window-size: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 20s
         permitted-number-of-calls-in-half-open-state: 3
       sttProvider:
+        base-config: default
         sliding-window-size: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 20s
         permitted-number-of-calls-in-half-open-state: 3
       ttsProvider:
+        base-config: default
         sliding-window-size: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 20s

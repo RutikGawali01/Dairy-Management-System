@@ -29,8 +29,10 @@ import com.smartdairy.ai.tools.dto.ToolResult;
 import com.smartdairy.ai.voice.SpeechService;
 import com.smartdairy.ai.voice.dto.SpeechResponse;
 import com.smartdairy.ai.voice.dto.VoiceOutputMode;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.timelimiter.annotation.TimeLimiter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -82,6 +84,7 @@ public class AssistantService {
     private final ResponseAssembler responseAssembler;
     private final ChatMemory chatMemory;
     private ProviderUsageService providerUsageService;
+    private MeterRegistry meterRegistry;
     private String configuredModel = "openrouter/free";
     private final SystemPromptTemplate systemPromptTemplate;
 
@@ -378,6 +381,16 @@ public class AssistantService {
             log.info("assistant_chat_completed requestId={} tenantId={} userId={} status={} rounds={} logicalTools={} physicalAttempts={}",
                     requestId, dairyId, userId, assembled.status(), budget.getReasoningRounds(),
                     budget.getLogicalToolCalls(), budget.getPhysicalAttempts());
+            if (meterRegistry != null) {
+                String modeTag = request.voiceOutputMode() != null ? request.voiceOutputMode().name() : "TEXT_ONLY";
+                meterRegistry.counter("smartdairy.ai.requests",
+                        "status", assembled.status() != null ? assembled.status() : "COMPLETED",
+                        "mode", modeTag)
+                        .increment();
+                if ("PARTIAL".equalsIgnoreCase(assembled.status())) {
+                    meterRegistry.counter("smartdairy.ai.partial.responses").increment();
+                }
+            }
 
             ToolResult lastTool = execContext.getLastSuccessfulToolResult();
             if (contextStore != null) {
@@ -465,6 +478,11 @@ public class AssistantService {
     @Autowired(required = false)
     public void setProviderUsageService(ProviderUsageService providerUsageService) {
         this.providerUsageService = providerUsageService;
+    }
+
+    @Autowired(required = false)
+    public void setMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
     }
 
     @org.springframework.beans.factory.annotation.Value("${spring.ai.openai.chat.options.model:openrouter/free}")
@@ -560,6 +578,11 @@ public class AssistantService {
             RequestLatencyTracker latency,
             String message) {
         int payloadBytes = message != null ? message.getBytes(StandardCharsets.UTF_8).length : 0;
+        long totalMs = latency.elapsedTotalMs();
+        if (meterRegistry != null) {
+            meterRegistry.timer("smartdairy.ai.request.duration")
+                    .record(totalMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
         log.info("assistant_latency_breakdown requestId={} timing={}", requestId, latency.toMetadataMap(payloadBytes));
     }
 
@@ -592,13 +615,22 @@ public class AssistantService {
         if (throwable instanceof AiServiceException ase) {
             return CompletableFuture.failedFuture(ase);
         }
+        if (meterRegistry != null) {
+            meterRegistry.counter("smartdairy.ai.llm.errors").increment();
+        }
+        if (throwable instanceof CallNotPermittedException) {
+            log.warn("LLM circuit breaker open: {}", throwable.getMessage());
+            return CompletableFuture.failedFuture(
+                    new AiServiceException("The AI assistant is temporarily unavailable due to high error rate. Please try again shortly.", throwable)
+            );
+        }
         if (isTimeout(throwable)) {
             log.warn("LLM assistant call timed out: {}", throwable.getMessage());
             return CompletableFuture.failedFuture(
                     new AiTimeoutException("The AI assistant request timed out. Please try again.", throwable)
             );
         }
-        log.error("LLM assistant call failed: {}", throwable.getMessage(), throwable);
+        log.error("LLM assistant call failed: {}", throwable.getMessage());
         return CompletableFuture.failedFuture(
                 new AiServiceException("The AI assistant is temporarily unavailable. Please try again shortly.", throwable)
         );

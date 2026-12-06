@@ -48,6 +48,8 @@ import java.util.concurrent.CompletableFuture;
 @RequestMapping("/api/assistant")
 public class AssistantController {
 
+    private static final java.util.regex.Pattern VALID_REQUEST_ID = java.util.regex.Pattern.compile("^[a-zA-Z0-9._-]{1,64}$");
+
     private final AssistantService assistantService;
     private final ConversationService conversationService;
     private final VoiceAssistantService voiceAssistantService;
@@ -84,7 +86,7 @@ public class AssistantController {
         String dairyId = resolveValue(headerDairyId, paramDairyId, "default");
         String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
         String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
-        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        String resolvedRequestId = resolveRequestId(requestId);
         TenantContext.setContext(dairyId, userId, resolvedRole, conversationId);
         TenantContext.setRequestId(resolvedRequestId);
         try {
@@ -144,7 +146,7 @@ public class AssistantController {
             @Valid @RequestBody AssistantRequest request,
             HttpServletResponse servletResponse) {
         String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
-        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        String resolvedRequestId = resolveRequestId(requestId);
         String dairyId = StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId();
         String userId = StringUtils.hasText(headerUserId) ? headerUserId : request.userId();
 
@@ -179,7 +181,7 @@ public class AssistantController {
             @RequestHeader(value = "X-Request-ID", required = false) String requestId,
             @Valid @RequestBody AssistantRequest request) {
         String resolvedRole = StringUtils.hasText(headerRole) ? headerRole.trim().toUpperCase() : TenantContext.DEFAULT_ROLE;
-        String resolvedRequestId = StringUtils.hasText(requestId) ? requestId.trim() : java.util.UUID.randomUUID().toString();
+        String resolvedRequestId = resolveRequestId(requestId);
         String dairyId = StringUtils.hasText(headerDairyId) ? headerDairyId : request.tenantId();
         String userId = StringUtils.hasText(headerUserId) ? headerUserId : request.userId();
 
@@ -252,6 +254,16 @@ public class AssistantController {
         String userId = resolveValue(headerUserId, paramUserId, TenantContext.DEFAULT_USER_ID);
         conversationService.deleteConversation(id, dairyId, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    private static String resolveRequestId(String incoming) {
+        if (StringUtils.hasText(incoming)) {
+            String trimmed = incoming.trim();
+            if (VALID_REQUEST_ID.matcher(trimmed).matches()) {
+                return trimmed;
+            }
+        }
+        return java.util.UUID.randomUUID().toString();
     }
 
     private static String resolveValue(String header, String param, String fallback) {
