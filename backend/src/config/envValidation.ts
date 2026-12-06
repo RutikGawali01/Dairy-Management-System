@@ -8,6 +8,13 @@ const INSECURE_PLACEHOLDERS = new Set([
 ]);
 
 export function validateRequiredEnv(): void {
+  logger.info("Environment validation started", {
+    nodeEnv: process.env.NODE_ENV || "development",
+    portConfigured: Boolean(process.env.PORT),
+    redisConfigured: Boolean(process.env.REDIS_URL?.trim()),
+    aiServiceConfigured: Boolean(process.env.AI_SERVICE_URL?.trim()),
+  });
+
   const required = ["DATABASE_URL", "JWT_SECRET", "JWT_REFRESH_SECRET"];
   const missing = required.filter((k) => !process.env[k] || process.env[k]!.trim() === "");
 
@@ -26,5 +33,7 @@ export function validateRequiredEnv(): void {
       }
     }
   }
+
+  logger.info("Environment validation completed");
 }
 

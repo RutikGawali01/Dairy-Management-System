@@ -30,6 +30,7 @@ export const redis: RedisClientType =
   });
 
 let connected = false;
+let lastErrorLoggedAt = 0;
 
 /**
  * STATUS
@@ -76,39 +77,63 @@ redis.on(
 redis.on(
   "error",
   (error) => {
-    if (connected) {
-      connected = false;
-      logger.warn("Redis connection lost:", { error: error.message || error });
+    const wasConnected = connected;
+    connected = false;
+    const now = Date.now();
+    // Log on disconnect or throttled (every 30s) during outages without exposing credentials
+    if (wasConnected || now - lastErrorLoggedAt > 30000) {
+      lastErrorLoggedAt = now;
+      logger.warn("Redis connection error (degrading to in-memory cache)", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 );
 
 /**
- * CONNECT
+ * CONNECT (bounded startup timeout; never blocks server boot indefinitely)
  */
+
+const REDIS_STARTUP_TIMEOUT_MS = 3000;
 
 export const connectRedis =
   async (): Promise<void> => {
     if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL?.trim()) {
       connected = false;
-      logger.warn("REDIS_URL not configured in production; continuing with in-memory cache fallback");
+      logger.warn("Redis initialization degraded: REDIS_URL not configured in production; using in-memory cache fallback");
       return;
     }
 
-    try {
+    logger.info("Redis initialization started");
 
+    try {
       if (!redis.isOpen) {
-        await redis.connect();
+        let timeoutId: NodeJS.Timeout | undefined;
+        await Promise.race([
+          redis.connect(),
+          new Promise<void>((resolve) => {
+            timeoutId = setTimeout(() => {
+              logger.warn("Redis initialization timed out; continuing startup with in-memory cache fallback", {
+                timeoutMs: REDIS_STARTUP_TIMEOUT_MS,
+              });
+              resolve();
+            }, REDIS_STARTUP_TIMEOUT_MS);
+            timeoutId.unref();
+          }),
+        ]);
+        if (timeoutId) clearTimeout(timeoutId);
       }
 
+      if (connected) {
+        logger.info("Redis initialization completed");
+      } else {
+        logger.warn("Redis initialization degraded: continuing with in-memory cache fallback");
+      }
     } catch (error) {
-
       connected = false;
-
-      logger.warn(
-        "Redis unavailable",
-        { error }
-      );
+      logger.warn("Redis initialization degraded", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   };
 

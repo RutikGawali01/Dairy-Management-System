@@ -19,33 +19,69 @@ import {
 const PORT =
     Number(process.env.PORT) || 5000;
 
+const DB_STARTUP_TIMEOUT_MS = 5000;
 
- // START SERVER
-
+// START SERVER
 
 const startServer = async () => {
+    const startupStartMs = Date.now();
+
     try {
-        // TEST DATABASE CONNECTION
+        // INITIALIZE POSTGRESQL (bounded timeout so HTTP server still binds for health/liveness)
+        logger.info("PostgreSQL initialization started");
+        let dbTimer: NodeJS.Timeout | undefined;
         try {
-            await prisma.$connect();
-            logger.info("✅ PostgreSQL connected");
+            await Promise.race([
+                prisma.$connect(),
+                new Promise((_, reject) => {
+                    dbTimer = setTimeout(
+                        () => reject(new Error(`PostgreSQL connection timed out after ${DB_STARTUP_TIMEOUT_MS}ms`)),
+                        DB_STARTUP_TIMEOUT_MS
+                    );
+                    dbTimer.unref();
+                }),
+            ]);
+            logger.info("PostgreSQL initialization completed");
         } catch (dbError: any) {
-            logger.warn(
-                "⚠️ PostgreSQL database not reachable yet. Please configure valid DATABASE_URL in backend/.env or start PostgreSQL.",
-                { message: dbError?.message || dbError }
-            );
+            logger.warn("PostgreSQL initialization failed", {
+                message: dbError?.message || String(dbError),
+            });
+        } finally {
+            if (dbTimer) clearTimeout(dbTimer);
         }
 
+        // INITIALIZE REDIS (bounded timeout, graceful fallback to in-memory cache)
         await connectRedis();
 
-        const server = app.listen(
-            PORT, "0.0.0.0",
-            () => {
-                logger.info(
-                    `🚀 Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`
-                );
-            }
-        );
+        // INITIALIZE HTTP SERVER (dual-stack :: accepts both IPv6 and IPv4 on Linux/Railway)
+        logger.info("HTTP server initialization started", { port: PORT });
+
+        const server = app.listen(PORT, () => {
+            const addr = server.address();
+            const listeningAddress =
+                typeof addr === "string"
+                    ? addr
+                    : addr
+                      ? `${addr.address} (${addr.family})`
+                      : "unknown";
+            const listeningPort =
+                typeof addr === "object" && addr ? addr.port : PORT;
+
+            logger.info("HTTP server listening", {
+                environment: process.env.NODE_ENV || "development",
+                address: listeningAddress,
+                port: listeningPort,
+                startupDurationMs: Date.now() - startupStartMs,
+            });
+        });
+
+        server.on("error", (err: NodeJS.ErrnoException) => {
+            logger.error("Fatal HTTP server error", {
+                code: err.code,
+                message: err.message,
+            });
+            process.exit(1);
+        });
 
         
         // GRACEFUL SHUTDOWN
@@ -115,12 +151,9 @@ const startServer = async () => {
             }
         );
     } catch (error) {
-        logger.error(
-            "Failed to start server",
-            {
-                error,
-            }
-        );
+        logger.error("Fatal startup error", {
+            message: error instanceof Error ? error.message : String(error),
+        });
 
         process.exit(1);
     }

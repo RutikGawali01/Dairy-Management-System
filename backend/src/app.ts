@@ -91,11 +91,20 @@ app.get("/health/live", (_req, res) => {
 
 app.get("/health/ready", async (_req, res) => {
   let dbUp = false;
+  let timeoutId: NodeJS.Timeout | undefined;
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await Promise.race([
+      prisma.$queryRaw`SELECT 1`,
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error("PostgreSQL readiness check timeout")), 3000);
+        timeoutId.unref();
+      }),
+    ]);
     dbUp = true;
   } catch {
     dbUp = false;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
   const redisUp = isRedisConnected();
   if (!dbUp) {
