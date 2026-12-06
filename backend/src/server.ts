@@ -2,6 +2,9 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+import { validateRequiredEnv } from "./config/envValidation.js";
+validateRequiredEnv();
+
 import app from "./app.js";
 
 import logger from "./config/logger.js";

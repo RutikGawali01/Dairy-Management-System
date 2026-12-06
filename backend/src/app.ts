@@ -11,6 +11,8 @@ import assistantGatewayRoutes from "./modules/ai/assistant-voice.routes.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import errorMiddleware from "./middleware/error.middleware.js";
 import { requestMetricsMiddleware } from "./utils/requestMetrics.js";
+import { prisma } from "./db/index.js";
+import { isRedisConnected } from "./config/redis.js";
 
 const app = express();
   
@@ -60,6 +62,45 @@ app.use(morgan("dev"));
 app.use(hpp());
 
 app.use(requestMetricsMiddleware);
+
+app.get("/health/live", (_req, res) => {
+  res.status(200).json({
+    status: "UP",
+    service: "dairy-backend",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/health/ready", async (_req, res) => {
+  let dbUp = false;
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbUp = true;
+  } catch {
+    dbUp = false;
+  }
+  const redisUp = isRedisConnected();
+  if (!dbUp) {
+    return res.status(503).json({
+      status: "DOWN",
+      service: "dairy-backend",
+      dependencies: {
+        postgresql: "down",
+        redis: redisUp ? "up" : "degraded_fallback",
+      },
+      timestamp: new Date().toISOString(),
+    });
+  }
+  return res.status(200).json({
+    status: redisUp ? "UP" : "DEGRADED",
+    service: "dairy-backend",
+    dependencies: {
+      postgresql: "up",
+      redis: redisUp ? "up" : "degraded_fallback",
+    },
+    timestamp: new Date().toISOString(),
+  });
+});
 
 app.use(apiLimiter);
 

@@ -31,9 +31,11 @@ export const PaymentCycleSelector: React.FC<PaymentCycleSelectorProps> = ({
   allowFuturePeriods = false,
 }) => {
   const { t } = useTranslation();
+  const profilePaymentPeriod = useProfileStore((state) => state.profile?.paymentPeriod);
+  const authPaymentPeriod = useAuthStore((state) => state.user?.paymentPeriod);
   const configuredPeriod =
-    useProfileStore((state) => state.profile?.paymentPeriod) ??
-    useAuthStore((state) => state.user?.paymentPeriod) ??
+    profilePaymentPeriod ??
+    authPaymentPeriod ??
     'WEEKLY';
 
   const activeCycleOption = PERIOD_TO_CYCLE[configuredPeriod] ?? PERIOD_TO_CYCLE.WEEKLY;

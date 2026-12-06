@@ -3,6 +3,10 @@
     {
       "source": "/api/v1/:path*",
       "destination": "https://YOUR_BACKEND_APP.onrender.com/api/v1/:path*"
+    },
+    {
+      "source": "/api/assistant/:path*",
+      "destination": "https://YOUR_BACKEND_APP.onrender.com/api/assistant/:path*"
     }
   ]
-} 
+}

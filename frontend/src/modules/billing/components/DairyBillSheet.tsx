@@ -131,9 +131,11 @@ export const DairyBillSheet: React.FC<DairyBillSheetProps> = ({
   milkCollections,
   summary,
 }) => {
+  const profileDairyName = useProfileStore((s) => s.profile?.dairyName);
+  const authDairyName = useAuthStore((s) => s.user?.dairyName);
   const dairyName =
-    useProfileStore((s) => s.profile?.dairyName) ??
-    useAuthStore((s) => s.user?.dairyName) ??
+    profileDairyName ??
+    authDairyName ??
     'Smart Dairy Collection Center';
 
   const { dayRows, morningLitres, morningAmount, eveningLitres, eveningAmount } = useMemo(() => {

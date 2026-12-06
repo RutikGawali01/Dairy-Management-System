@@ -1,0 +1,149 @@
+services:
+  postgresql:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smart_dairy}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - smart_dairy_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-smart_dairy}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - smart_dairy_internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+          cpus: "0.5"
+
+  node-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 25s
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgresql:5432/${POSTGRES_DB:-smart_dairy}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgresql:5432/${POSTGRES_DB:-smart_dairy}?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      AI_INTERNAL_TOKEN_SECRET: ${AI_INTERNAL_TOKEN_SECRET:?AI_INTERNAL_TOKEN_SECRET is required}
+      AI_SERVICE_API_KEY: ${APP_SECURITY_API_KEY:?APP_SECURITY_API_KEY is required}
+      AI_SERVICE_URL: http://spring-ai-service:8080
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - smart_dairy_internal
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/health/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+
+  spring-ai-service:
+    build:
+      context: ../Spring Boot Projects/smart-dairy-ai-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 25s
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgresql:5432/${POSTGRES_DB:-smart_dairy}?sslmode=disable
+      SPRING_DATASOURCE_USERNAME: ${AI_DB_USERNAME:-smart_dairy_ai_user}
+      SPRING_DATASOURCE_PASSWORD: ${AI_DB_PASSWORD:?AI_DB_PASSWORD is required}
+      AI_DB_SCHEMA: ai_assistant
+      DAIRY_BACKEND_BASE_URL: http://node-backend:5000
+      AI_INTERNAL_TOKEN_SECRET: ${AI_INTERNAL_TOKEN_SECRET:?AI_INTERNAL_TOKEN_SECRET is required}
+      APP_SECURITY_API_KEY: ${APP_SECURITY_API_KEY:?APP_SECURITY_API_KEY is required}
+      AI_API_KEY: ${AI_API_KEY:?AI_API_KEY is required}
+      AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api}
+      AI_MODEL: ${AI_MODEL:-openrouter/free}
+      STT_API_KEY: ${STT_API_KEY:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      node-backend:
+        condition: service_healthy
+    networks:
+      - smart_dairy_internal
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 20s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          cpus: "1.0"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      node-backend:
+        condition: service_healthy
+    networks:
+      - smart_dairy_internal
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.25"
+
+volumes:
+  pgdata:
+
+networks:
+  smart_dairy_internal:
+    driver: bridge
+

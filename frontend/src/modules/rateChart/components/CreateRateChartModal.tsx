@@ -47,9 +47,11 @@ export const CreateRateChartModal: React.FC<CreateRateChartModalProps> = ({
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
 
   const { createChart, validateExcelMatrix, confirmExcelMatrix } = useRateChartMutations();
+  const profileCollectionType = useProfileStore((s) => s.profile?.collectionType);
+  const authCollectionType = useAuthStore((s) => s.user?.collectionType);
   const collectionType =
-    useProfileStore((s) => s.profile?.collectionType) ??
-    useAuthStore((s) => s.user?.collectionType) ??
+    profileCollectionType ??
+    authCollectionType ??
     'FAT_SNF_BASED';
   const isFatOnly = collectionType === 'FAT_BASED';
 
