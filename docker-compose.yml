@@ -77,7 +77,7 @@ services:
 
   spring-ai-service:
     build:
-      context: ../Spring Boot Projects/smart-dairy-ai-service
+      context: ../../Spring Boot Projects/smart-dairy-ai-service
       dockerfile: Dockerfile
     restart: unless-stopped
     stop_grace_period: 25s
