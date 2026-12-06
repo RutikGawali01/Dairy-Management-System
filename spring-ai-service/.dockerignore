@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+target
+dump.rdb
+*.log
+.idea
+.vscode
+

@@ -1,0 +1,12 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+
+management:
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+

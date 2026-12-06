@@ -1,0 +1,144 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: smart-dairy-ai-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_dairy_ai}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:}}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        format_sql: false
+        default_schema: ${AI_DB_SCHEMA:ai_assistant}
+
+  ai:
+    openai:
+      api-key: ${AI_API_KEY}
+      base-url: ${AI_BASE_URL:https://openrouter.ai/api}
+      chat:
+        options:
+          model: ${AI_MODEL:openrouter/free}
+          temperature: 0.2
+          max-tokens: ${AI_MAX_TOKENS:1500}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        smartdairy.ai.request.duration: true
+      percentiles:
+        smartdairy.ai.request.duration: 0.5,0.95,0.99
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        minimum-number-of-calls: 5
+        ignore-exceptions:
+          - java.lang.IllegalArgumentException
+          - com.smartdairy.ai.exception.ResourceNotFoundException
+          - com.smartdairy.ai.voice.InvalidVoiceInputException
+    instances:
+      llmAssistant:
+        base-config: default
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+      dairyBackend:
+        base-config: default
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 3
+      sttProvider:
+        base-config: default
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 3
+      ttsProvider:
+        base-config: default
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    instances:
+      llmAssistant:
+        timeout-duration: 30s
+      dairyBackend:
+        timeout-duration: 12s
+
+smartdairy:
+  backend:
+    base-url: ${DAIRY_BACKEND_BASE_URL:http://localhost:5000}
+    internal-token-secret: ${AI_INTERNAL_TOKEN_SECRET:}
+  memory:
+    max-messages: ${AI_MEMORY_MAX_MESSAGES:10}
+    max-tokens: ${AI_MEMORY_MAX_TOKENS:2000}
+    conversation-ttl-hours: ${AI_MEMORY_TTL_HOURS:24}
+  security:
+    api-key: ${APP_SECURITY_API_KEY:}
+  execution:
+    max-tool-calls: ${AI_MAX_TOOL_CALLS:8}
+    max-reasoning-rounds: ${AI_MAX_REASONING_ROUNDS:5}
+    backend-request-timeout: ${AI_BACKEND_REQUEST_TIMEOUT:5s}
+    overall-timeout: ${AI_OVERALL_TIMEOUT:30s}
+    max-retry-attempts: ${AI_MAX_RETRY_ATTEMPTS:1}
+    max-detailed-records: ${AI_MAX_DETAILED_RECORDS:100}
+    max-parallel-tools: ${AI_MAX_PARALLEL_TOOLS:4}
+    max-result-bytes: ${AI_MAX_RESULT_BYTES:16384}
+    rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:30}
+    max-concurrent-requests: ${AI_MAX_CONCURRENT_REQUESTS:16}
+  stt:
+    base-url: ${STT_BASE_URL:https://api.groq.com/openai/v1}
+    api-key: ${STT_API_KEY:}
+    model: ${STT_MODEL:whisper-large-v3-turbo}
+    max-file-bytes: ${STT_MAX_FILE_BYTES:10485760}
+    min-confidence: ${STT_MIN_CONFIDENCE:0.45}
+  tts:
+    provider: ${TTS_PROVIDER:openai}
+    base-url: ${TTS_BASE_URL:https://api.openai.com/v1}
+    api-key: ${TTS_API_KEY:}
+    model: ${TTS_MODEL:tts-1}
+    default-voice: ${TTS_DEFAULT_VOICE:alloy}
+    sarvam:
+      base-url: ${SARVAM_TTS_BASE_URL:https://api.sarvam.ai}
+      model: ${SARVAM_TTS_MODEL:bulbul:v3}
+      default-speaker: ${SARVAM_TTS_SPEAKER:shubh}
+    timeout-seconds: ${TTS_TIMEOUT_SECONDS:15}
+    max-input-chars: ${TTS_MAX_INPUT_CHARS:4000}
+    max-text-chars: ${TTS_MAX_SPEECH_CHARS:800}
+    max-audio-bytes: ${TTS_MAX_AUDIO_BYTES:5242880}
+    max-concurrent: ${TTS_MAX_CONCURRENT:4}
+    cache-ttl-seconds: ${TTS_CACHE_TTL_SECONDS:300}
+    cache-max-entries: ${TTS_CACHE_MAX_ENTRIES:50}
+
