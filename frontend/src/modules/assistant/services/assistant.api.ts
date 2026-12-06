@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance } from 'axios';
+import { attemptTokenRefresh } from '../../../utils/api';
 import type {
   AssistantStreamEvent,
   ChatApiRequest,
@@ -21,6 +22,37 @@ const nodeGatewayAxios: AxiosInstance = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+function nextCorrelationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+nodeGatewayAxios.interceptors.request.use((config) => {
+  config.headers['X-Request-ID'] = nextCorrelationId();
+  return config;
+});
+
+nodeGatewayAxios.interceptors.response.use(
+  (response) => response,
+  async (err) => {
+    const original = err?.config as any;
+    if (err?.response?.status === 401 && original && !original._retry) {
+      original._retry = true;
+      const refreshed = await attemptTokenRefresh();
+      if (refreshed) {
+        return nodeGatewayAxios.request(original);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth-error'));
+      }
+      return Promise.reject(new Error('Session expired. Please log in again.'));
+    }
+    return Promise.reject(err);
+  }
+);
 
 function extractErrorMessage(err: any): string {
   if (axios.isAxiosError(err)) {
@@ -55,24 +87,37 @@ export const assistantApi = {
       onEvent: (event: AssistantStreamEvent) => void;
     }
   ): Promise<void> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-    };
+    const openStream = () =>
+      fetch(`${NODE_API_BASE_URL}/api/assistant/chat/stream`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          'X-Request-ID': nextCorrelationId(),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          message: payload.message,
+          conversationId: payload.conversationId,
+          voiceOutputMode: payload.voiceOutputMode,
+          language: payload.language,
+          voice: payload.voice,
+        }),
+        signal: options.signal,
+      });
 
-    const res = await fetch(`${NODE_API_BASE_URL}/api/assistant/chat/stream`, {
-      method: 'POST',
-      headers,
-      credentials: 'include',
-      body: JSON.stringify({
-        message: payload.message,
-        conversationId: payload.conversationId,
-        voiceOutputMode: payload.voiceOutputMode,
-        language: payload.language,
-        voice: payload.voice,
-      }),
-      signal: options.signal,
-    });
+    let res = await openStream();
+    if (res.status === 401) {
+      const refreshed = await attemptTokenRefresh();
+      if (refreshed) {
+        res = await openStream();
+      } else {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth-error'));
+        }
+        throw new Error('Session expired. Please log in again.');
+      }
+    }
 
     if (!res.ok || !res.body) {
       let detail = `Assistant stream failed (${res.status})`;

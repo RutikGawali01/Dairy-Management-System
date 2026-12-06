@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mic, RotateCcw, Send, Square, Trash2, Upload } from 'lucide-react';
 import type { RecordedAudio } from '../hooks/useVoiceRecorder';
 import type { VoiceDraft } from '../types/assistant.types';
-import { useTranslation } from '../../../store';
+import { useAuthStore, useTranslation } from '../../../store';
 
 interface ChatInputProps {
   onSend: (message: string) => void;
@@ -44,14 +44,37 @@ export function ChatInput({
   voiceDraft,
 }: ChatInputProps) {
   const { t } = useTranslation();
-  const [text, setText] = useState('');
+  const userId = useAuthStore((s) => s.user?.id);
+  const draftKey = userId ? `lactoflow_chat_draft:${userId}` : null;
+  const [text, setText] = useState(() =>
+    draftKey && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(draftKey) || '' : ''
+  );
+
+  useEffect(() => {
+    if (!draftKey || typeof sessionStorage === 'undefined') {
+      setText('');
+      return;
+    }
+    setText(sessionStorage.getItem(draftKey) || '');
+  }, [draftKey]);
+
+  const updateText = (val: string) => {
+    setText(val);
+    if (draftKey && typeof sessionStorage !== 'undefined') {
+      if (val) {
+        sessionStorage.setItem(draftKey, val);
+      } else {
+        sessionStorage.removeItem(draftKey);
+      }
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = text.trim();
     if (!trimmed || isLoading || isRecording) return;
     onSend(trimmed);
-    setText('');
+    updateText('');
   };
 
   return (
@@ -179,7 +202,7 @@ export function ChatInput({
         <input
           type="text"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => updateText(e.target.value)}
           disabled={isLoading || isRecording}
           placeholder={t('assistant', 'inputPlaceholder')}
           className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-[#fafbfc] text-xs text-[#091e42] placeholder:text-gray-400 focus:outline-none focus:border-[#0052cc] focus:bg-white disabled:opacity-60"

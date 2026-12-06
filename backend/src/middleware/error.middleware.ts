@@ -2,6 +2,9 @@ import { Request, Response, NextFunction } from "express";
 
 import  ApiError  from "../utils/ApiError.js";
 import logger from "../config/logger.js";
+import { getRequestMetricsContext } from "../utils/requestMetrics.js";
+
+const PRISMA_DB_UNAVAILABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
 
 const globalErrorHandler = (
     err: any,
@@ -23,7 +26,16 @@ const globalErrorHandler = (
      * PRISMA UNIQUE CONSTRAINT ERROR (P2002)
      * =====================================================
      */
-    if (err.code === "P2002") {
+    if (PRISMA_DB_UNAVAILABLE_CODES.has(String(err?.code || "")) || err?.name === "PrismaClientInitializationError") {
+        error = new ApiError(
+            503,
+            "Database service is temporarily unavailable. Please try again shortly.",
+            {
+                code: "DATABASE_UNAVAILABLE",
+                errors: [],
+            }
+        );
+    } else if (err.code === "P2002") {
         const target = Array.isArray(err.meta?.target) 
             ? err.meta.target.join(", ") 
             : String(err.meta?.target || "");
@@ -128,12 +140,16 @@ const globalErrorHandler = (
      * =====================================================
      */
 
+    const requestId = getRequestMetricsContext()?.requestId || (req.headers["x-request-id"] as string | undefined);
+
     logger.error({
         message: error.message,
 
         code: error.code,
 
         statusCode: error.statusCode,
+
+        requestId,
 
         method: req.method,
 
@@ -156,6 +172,8 @@ const globalErrorHandler = (
         success: false,
 
         code: error.code || "INTERNAL_SERVER_ERROR",
+
+        ...(requestId ? { correlationId: requestId } : {}),
 
         message:
             process.env.NODE_ENV === "production"

@@ -229,7 +229,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => {
         isLoading: false,
         streamStatusMessage: null,
         error: err?.message || 'Failed to send message',
-        messages: state.messages.filter((m) => m.id !== streamingMsgId || m.content.length > 0),
+        messages: state.messages
+          .map((m) =>
+            m.id === streamingMsgId && m.content.length > 0
+              ? { ...m, content: `${m.content}\n\n_[Response interrupted. Please check your connection and retry.]_` }
+              : m
+          )
+          .filter((m) => m.id !== streamingMsgId || m.content.length > 0),
       }));
     } finally {
       if (activeStreamController === controller) {

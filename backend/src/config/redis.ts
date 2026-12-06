@@ -21,10 +21,8 @@ export const redis: RedisClientType =
     socket: {
       connectTimeout: 2000,
       reconnectStrategy(retries) {
-        if (retries > 1) {
-          return false; // Stop retrying if Redis is offline
-        }
-        return 500;
+        // Bounded exponential backoff (max 30s) so Redis recovers automatically after outages
+        return Math.min(retries * 1000, 30000);
       },
     },
     

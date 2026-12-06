@@ -50,9 +50,11 @@ export function resolveCacheStatus(ctx: RequestMetricsContext): CacheStatus {
   return "BYPASS";
 }
 
+const VALID_REQUEST_ID = /^[a-zA-Z0-9._-]{1,64}$/;
+
 export function requestMetricsMiddleware(req: Request, res: Response, next: NextFunction): void {
   const incomingId = req.header("x-request-id")?.trim();
-  const requestId = incomingId && incomingId.length > 0 ? incomingId : randomUUID();
+  const requestId = incomingId && VALID_REQUEST_ID.test(incomingId) ? incomingId : randomUUID();
   const ctx: RequestMetricsContext = {
     requestId,
     startNs: process.hrtime.bigint(),
