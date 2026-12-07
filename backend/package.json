@@ -11,7 +11,11 @@
     "test:phase2b": "tsx src/tests/rateChartPhase2B.test.ts",
     "test:phase2c": "tsx src/tests/rateChartPhase2C.test.ts",
     "test:phase2d": "tsx src/tests/rateChartPhase2D.test.ts",
-    "test:phase2e": "tsx src/tests/apiContractPhase2E.test.ts"
+    "test:phase2e": "tsx src/tests/apiContractPhase2E.test.ts",
+     "db:prod:status": "dotenv -e .env.production -o -- prisma migrate status",
+    "db:prod:migrate": "dotenv -e .env.production -o -- prisma migrate deploy",
+    "db:prod:validate": "dotenv -e .env.production -o -- prisma validate"
+
   },
   "keywords": [],
   "author": "",
@@ -57,6 +61,7 @@
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.1.0",
     "@types/node": "^25.8.0",
+    "dotenv-cli": "^11.1.0",
     "nodemon": "^3.1.14",
     "ts-node": "^10.9.2",
     "tsx": "^4.22.0",

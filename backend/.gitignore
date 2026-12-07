@@ -7,3 +7,4 @@ dist/
 build/
 firebase-service-account.json
 .env
+.env.production
