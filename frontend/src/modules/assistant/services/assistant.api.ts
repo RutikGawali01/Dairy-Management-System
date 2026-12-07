@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance } from 'axios';
-import { attemptTokenRefresh } from '../../../utils/api';
+import { API_ORIGIN, attemptTokenRefresh } from '../../../utils/api';
 import type {
   AssistantStreamEvent,
   ChatApiRequest,
@@ -11,8 +11,7 @@ import type {
   VoiceLanguage,
 } from '../types/assistant.types';
 
-const NODE_API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
+const NODE_API_BASE_URL = API_ORIGIN;
 
 const nodeGatewayAxios: AxiosInstance = axios.create({
   baseURL: NODE_API_BASE_URL,

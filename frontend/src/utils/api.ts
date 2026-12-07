@@ -1,4 +1,13 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000/api/v1';
+const rawApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+
+if (import.meta.env.PROD && !rawApiBase) {
+  console.error('[DairyFlow] VITE_API_BASE_URL is not configured for production build.');
+}
+
+export const API_BASE_URL =
+  rawApiBase || (import.meta.env.PROD ? '/api/v1' : 'http://localhost:5000/api/v1');
+
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
 
 let refreshPromise: Promise<boolean> | null = null;
 

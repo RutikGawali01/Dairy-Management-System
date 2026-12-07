@@ -1,12 +1,19 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/api/v1/:path*",
-      "destination": "https://YOUR_BACKEND_APP.onrender.com/api/v1/:path*"
-    },
+      "source": "/((?!assets/|favicon\\.svg|icons\\.svg).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
     {
-      "source": "/api/assistant/:path*",
-      "destination": "https://YOUR_BACKEND_APP.onrender.com/api/assistant/:path*"
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
     }
   ]
 }

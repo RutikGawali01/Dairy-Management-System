@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { SearchableSelect } from './SearchableSelect';
 import {
   useUIStore,
@@ -15,9 +15,19 @@ import {
 import type { Advance } from '../store';
 import type { MilkEntry } from '../store/collection/useMilkCollectionStore';
 import { Decimal } from 'decimal.js';
-import { RateChartModule } from '../modules/rateChart/RateChartModule';
-import { BillingSettlementScreen } from '../modules/billing/screens/BillingSettlementScreen';
-import { AssistantScreen } from '../modules/assistant/screens/AssistantScreen';
+const RateChartModule = lazy(() =>
+  import('../modules/rateChart/RateChartModule').then((m) => ({ default: m.RateChartModule }))
+);
+const BillingSettlementScreen = lazy(() =>
+  import('../modules/billing/screens/BillingSettlementScreen').then((m) => ({
+    default: m.BillingSettlementScreen,
+  }))
+);
+const AssistantScreen = lazy(() =>
+  import('../modules/assistant/screens/AssistantScreen').then((m) => ({
+    default: m.AssistantScreen,
+  }))
+);
 import { useLiveRateCalculator } from '../modules/rateChart/hooks/useLiveRateCalculator';
 import { CalculationSnapshotModal } from './CalculationSnapshotModal';
 import LanguageSelector from './LanguageSelector';
@@ -2736,7 +2746,9 @@ export default function Dashboard() {
               <span>Billing calculates payouts using live database records across your custom date range. Settlements are recorded and stored permanently on the server.</span>
             </div>
 
-            <BillingSettlementScreen />
+            <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading billing engine...</div>}>
+              <BillingSettlementScreen />
+            </Suspense>
 
             {targetBillingFarmer && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -3295,12 +3307,20 @@ export default function Dashboard() {
         {/* ══════════════════════════════════════════════════════════════
             RATE CHARTS MANAGEMENT PANEL
         ══════════════════════════════════════════════════════════════ */}
-        {dbTab === 'rates' && <RateChartModule />}
+        {dbTab === 'rates' && (
+          <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading rate charts...</div>}>
+            <RateChartModule />
+          </Suspense>
+        )}
 
         {/* ══════════════════════════════════════════════════════════════
             AI ASSISTANT PANEL
         ══════════════════════════════════════════════════════════════ */}
-        {dbTab === 'assistant' && <AssistantScreen />}
+        {dbTab === 'assistant' && (
+          <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading AI assistant...</div>}>
+            <AssistantScreen />
+          </Suspense>
+        )}
 
         </div>
 

@@ -1,4 +1,4 @@
-import { request } from '../../utils/api';
+import { API_BASE_URL, request } from '../../utils/api';
 import type {
   RateChart,
   PaginatedRateCharts,
@@ -87,12 +87,11 @@ export const rateChartApi = {
 
   // 13. Download Standard Excel Rate Matrix Template
   downloadTemplate: async (): Promise<void> => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000/api/v1';
     const token = localStorage.getItem('token');
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${apiBase}/rate-charts/template`, {
+    const res = await fetch(`${API_BASE_URL}/rate-charts/template`, {
       method: 'GET',
       headers,
       credentials: 'include',

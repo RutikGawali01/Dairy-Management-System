@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useUIStore, useAuthStore } from './store';
 import LandingPage from './components/LandingPage';
-import Dashboard from './components/Dashboard';
 import AuthModal from './components/AuthModal';
+
+const Dashboard = lazy(() => import('./components/Dashboard'));
 
 function App() {
   const currentView = useUIStore((state) => state.currentView);
@@ -46,7 +47,19 @@ function App() {
 
   return (
     <div className="min-h-screen bg-[#0b0f19]">
-      {currentView === 'landing' ? <LandingPage /> : <Dashboard />}
+      {currentView === 'landing' ? (
+        <LandingPage />
+      ) : (
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#0b0f19] flex items-center justify-center text-slate-300 text-sm">
+              Loading DairyFlow workspace...
+            </div>
+          }
+        >
+          <Dashboard />
+        </Suspense>
+      )}
       <AuthModal />
     </div>
   );
