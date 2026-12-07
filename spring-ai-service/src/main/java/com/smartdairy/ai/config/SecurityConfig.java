@@ -49,6 +49,12 @@ public class SecurityConfig {
     @Value("${smartdairy.security.api-key:}")
     private String configuredApiKey;
 
+    @Value("${smartdairy.security.cors-origins:}")
+    private String corsOrigins;
+
+    @Value("${spring.profiles.active:}")
+    private String activeProfiles;
+
     private SecurityAuditService securityAuditService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -82,7 +88,18 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        boolean isProd = activeProfiles != null && activeProfiles.contains("prod");
+        if (StringUtils.hasText(corsOrigins)) {
+            List<String> origins = java.util.Arrays.stream(corsOrigins.split(","))
+                    .map(String::trim)
+                    .filter(StringUtils::hasText)
+                    .toList();
+            config.setAllowedOriginPatterns(origins);
+        } else if (isProd) {
+            config.setAllowedOriginPatterns(List.of());
+        } else {
+            config.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        }
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-Request-ID"));
         config.setAllowCredentials(true);
