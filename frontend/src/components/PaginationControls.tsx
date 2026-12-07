@@ -54,7 +54,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
             aria-label={`Rows per page for ${itemLabel}`}
-            className="px-2 py-1 border border-gray-200 rounded-md bg-white text-xs font-medium text-gray-700"
+            className="min-h-[40px] sm:min-h-[34px] px-2.5 py-1.5 border border-gray-300 rounded-md bg-white text-xs font-medium text-gray-700"
           >
             {[...PAGE_SIZE_OPTIONS].map((size) => (
               <option key={size} value={size}>
@@ -66,14 +66,14 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="text-gray-500 mr-1">
+        <span className="text-gray-600 mr-1">
           {t('common', 'page')} <strong>{safePage}</strong> {t('common', 'of')} <strong>{totalPages}</strong>
         </span>
         <button
           type="button"
           disabled={safePage <= 1}
           onClick={() => onPageChange(safePage - 1)}
-          className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
+          className="min-h-[40px] sm:min-h-[34px] px-3.5 py-1.5 border border-gray-300 rounded-lg bg-white text-gray-700 font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
         >
           {t('common', 'previous')}
         </button>
@@ -81,7 +81,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
           type="button"
           disabled={safePage >= totalPages}
           onClick={() => onPageChange(safePage + 1)}
-          className="px-3 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
+          className="min-h-[40px] sm:min-h-[34px] px-3.5 py-1.5 border border-gray-300 rounded-lg bg-white text-gray-700 font-semibold hover:bg-gray-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
         >
           {t('common', 'next')}
         </button>

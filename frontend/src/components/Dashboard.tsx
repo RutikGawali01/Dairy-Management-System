@@ -1269,14 +1269,16 @@ export default function Dashboard() {
         <header className="shrink-0 bg-[#fafbfc] border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-4 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-[#091e42] transition cursor-pointer"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-[#091e42] transition cursor-pointer"
               title="Open Navigation"
+              aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold font-display text-[#091e42]">
+              <h1 className="text-xl sm:text-2xl font-bold font-display text-[#091e42]">
                 {dbTab === 'overview' && t('dashboard', 'navOverview')}
                 {dbTab === 'milk' && t('dashboard', 'navMilkRegistry')}
                 {dbTab === 'rates' && (t('dashboard', 'navRates') || 'Rate Charts')}
@@ -1286,8 +1288,8 @@ export default function Dashboard() {
                 {dbTab === 'billing' && t('dashboard', 'navBilling')}
                 {dbTab === 'assistant' && t('settings', 'navAssistant')}
                 {dbTab === 'settings' && t('dashboard', 'navSettings')}
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
+              </h1>
+              <p className="text-xs text-gray-600 mt-0.5">
                 {t('dashboard', 'loggedInAs')} <span className="font-semibold text-[#0052cc]">{user?.ownerName}</span> ({user?.mobile})
               </p>
             </div>
@@ -1295,7 +1297,7 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
             <LanguageSelector variant="light" />
             <div className="text-right">
-              <span className="text-[10px] text-gray-400 font-bold block uppercase tracking-wider">{t('dashboard', 'pricingMode')}</span>
+              <span className="text-[10px] text-gray-600 font-bold block uppercase tracking-wider">{t('dashboard', 'pricingMode')}</span>
               <span className="text-xs font-bold text-[#0052cc] bg-[#deebff] px-2.5 py-1 rounded">
                 {user?.collectionType?.replace(/_/g, ' ') || '—'}
               </span>
@@ -1304,7 +1306,7 @@ export default function Dashboard() {
         </header>
 
         {/* DEDICATED SCROLLABLE CONTENT CONTAINER */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24">
 
         {fetchError && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-700">
@@ -1669,6 +1671,7 @@ export default function Dashboard() {
                           ref={milkQtyInputRef}
                           type="text"
                           inputMode="decimal"
+                          aria-label={t('dashboard', 'qtyLabel')}
                           disabled={!autoShiftInfo.isWithinWindow}
                           value={milkQty}
                           onChange={(e) => {
@@ -1700,6 +1703,7 @@ export default function Dashboard() {
                           ref={milkFatInputRef}
                           type="text"
                           inputMode="decimal"
+                          aria-label={t('dashboard', 'fatLabel')}
                           disabled={!autoShiftInfo.isWithinWindow}
                           value={milkFat}
                           onChange={(e) => setMilkFat(formatAutoDecimal(e.target.value, milkFat))}
@@ -1732,6 +1736,7 @@ export default function Dashboard() {
                             ref={milkSnfInputRef}
                             type="text"
                             inputMode="decimal"
+                            aria-label={t('dashboard', 'snfLabel')}
                             disabled={!autoShiftInfo.isWithinWindow}
                             value={milkSnf}
                             onChange={(e) => setMilkSnf(formatAutoDecimal(e.target.value, milkSnf))}
@@ -2248,18 +2253,18 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="light-panel rounded-xl p-6">
+            <div className="light-panel rounded-xl p-4 sm:p-6">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full min-w-[700px] text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
-                      <th className="py-3">{t('customer', 'tableCode')}</th>
-                      <th className="py-3">{t('customer', 'tableName')}</th>
-                      <th className="py-3">{t('customer', 'tableMobile')}</th>
-                      <th className="py-3">{t('customer', 'tableMilkType')}</th>
-                      <th className="py-3">{t('customer', 'tableAddress')}</th>
-                      <th className="py-3 text-right">Advance Bal</th>
-                      <th className="py-3 text-right">Actions</th>
+                    <tr className="border-b border-gray-200 text-gray-600 font-semibold uppercase text-[10px]">
+                      <th className="py-3 px-3 whitespace-nowrap">{t('customer', 'tableCode')}</th>
+                      <th className="py-3 px-3 min-w-[140px]">{t('customer', 'tableName')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('customer', 'tableMobile')}</th>
+                      <th className="py-3 px-3 whitespace-nowrap">{t('customer', 'tableMilkType')}</th>
+                      <th className="py-3 px-3 min-w-[160px]">{t('customer', 'tableAddress')}</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">Advance Bal</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 text-gray-700">
@@ -2267,7 +2272,7 @@ export default function Dashboard() {
                       <TableSkeleton rows={6} cols={7} />
                     ) : filteredFarmers.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-gray-400">
+                        <td colSpan={7} className="py-8 text-center text-gray-600">
                           {searchQuery ? t('customer', 'noSearchResults') : t('customer', 'emptyState')}
                         </td>
                       </tr>
@@ -2275,17 +2280,17 @@ export default function Dashboard() {
                       const isFarmerActive = f.isActive !== false;
                       return (
                         <tr key={f.id} className={`hover:bg-gray-50 ${!isFarmerActive ? 'opacity-50' : ''}`}>
-                          <td className="py-3.5 font-bold text-[#0052cc]">
+                          <td className="py-3.5 px-3 font-bold text-[#0052cc] whitespace-nowrap">
                             {f.code} {!isFarmerActive && <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded ml-1">Inactive</span>}
                           </td>
-                          <td className="py-3.5 font-semibold text-[#091e42]">{f.name}</td>
-                          <td className="py-3.5 text-gray-500">{f.mobile}</td>
-                          <td className="py-3.5 font-medium">{f.milkType}</td>
-                          <td className="py-3.5 text-gray-500">{f.address || '—'}</td>
-                          <td className={`py-3.5 text-right font-bold ${f.advanceBalance > 0 ? 'text-amber-600' : 'text-gray-500'}`}>
-                            ₹{f.advanceBalance?.toFixed(2) || '0.00'}
+                          <td className="py-3.5 px-3 font-semibold text-[#091e42]">{f.name}</td>
+                          <td className="py-3.5 px-3 text-gray-600 whitespace-nowrap">{f.mobile}</td>
+                          <td className="py-3.5 px-3 font-medium whitespace-nowrap">{f.milkType}</td>
+                          <td className="py-3.5 px-3 text-gray-600">{f.address || '—'}</td>
+                          <td className={`py-3.5 px-3 text-right font-bold whitespace-nowrap tabular-nums ${f.advanceBalance > 0 ? 'text-amber-700' : 'text-gray-600'}`}>
+                            ₹{(f.advanceBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
-                          <td className="py-3.5 text-right space-x-2">
+                          <td className="py-3.5 px-3 text-right space-x-2 whitespace-nowrap">
                             <button onClick={() => handleEditFarmerClick(f)} className="text-blue-600 hover:text-blue-800 font-semibold text-[11px] cursor-pointer">Edit</button>
                             <button onClick={() => handleToggleFarmer(f.id, isFarmerActive)} disabled={togglingFarmerId === f.id} className={`${isFarmerActive ? 'text-red-600 hover:text-red-800' : 'text-green-600 hover:text-green-800'} font-semibold text-[11px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}>
                               {isFarmerActive ? 'Deactivate' : 'Activate'}
@@ -3186,6 +3191,7 @@ export default function Dashboard() {
                   <div>
                     <label className="block text-xs font-semibold text-gray-600">{t('settings', 'pricingModelLabel')}</label>
                     <select
+                      aria-label={t('settings', 'pricingModelLabel')}
                       value={profCollectionType}
                       onChange={(e) => setProfCollectionType(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
@@ -3197,6 +3203,7 @@ export default function Dashboard() {
                   <div>
                     <label className="block text-xs font-semibold text-gray-600">{t('settings', 'supportedMilkLabel')}</label>
                     <select
+                      aria-label={t('settings', 'supportedMilkLabel')}
                       value={profMilkType}
                       onChange={(e) => setProfMilkType(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
@@ -3208,6 +3215,7 @@ export default function Dashboard() {
                   <div>
                     <label className="block text-xs font-semibold text-gray-600">{t('settings', 'collectionShiftLabel')}</label>
                     <select
+                      aria-label={t('settings', 'collectionShiftLabel')}
                       value={profCollectionShift}
                       onChange={(e) => setProfCollectionShift(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
@@ -3220,6 +3228,7 @@ export default function Dashboard() {
                   <div>
                     <label className="block text-xs font-semibold text-gray-600">{t('settings', 'billingCycleLabel')}</label>
                     <select
+                      aria-label={t('settings', 'billingCycleLabel')}
                       value={profPaymentPeriod}
                       onChange={(e) => setProfPaymentPeriod(e.target.value as any)}
                       className="mt-1 w-full light-input rounded-lg text-xs py-2 px-2"
@@ -3322,7 +3331,7 @@ export default function Dashboard() {
           </Suspense>
         )}
 
-        </div>
+        </main>
 
       {/* ══════════════════════════════════════════════════════════════
           MODAL: ADD FARMER

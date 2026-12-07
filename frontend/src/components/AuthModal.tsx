@@ -34,6 +34,7 @@ export default function AuthModal() {
   const [loginMobile, setLoginMobile] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   // ── Register Step 1 (phone) ───────────────────────────────────────────
   const [regName, setRegName] = useState('');
@@ -54,21 +55,37 @@ export default function AuthModal() {
   const [regCollectionShift, setRegCollectionShift] = useState<'MORNING' | 'EVENING' | 'BOTH'>('BOTH');
   const [regPaymentPeriod, setRegPaymentPeriod] = useState<'DAILY' | 'WEEKLY' | 'TEN_DAY' | 'BIWEEKLY' | 'MONTHLY'>('WEEKLY');
 
-  if (!authModalOpen) return null;
-
   const handleClose = () => {
+    setValidationError(null);
     setAuthModal(false);
     clearError();
     clearRecaptchaVerifier();
   };
 
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setValidationError(null);
+        setAuthModal(false);
+        clearError();
+        clearRecaptchaVerifier();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, setAuthModal, clearError]);
+
+  if (!authModalOpen) return null;
+
   // ── Handlers ──────────────────────────────────────────────────────────
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError(null);
     const digits = loginMobile.replace(/\D/g, '');
     if (digits.length < 10) {
-      alert('Please enter a valid 10-digit mobile number');
+      setValidationError('Please enter a valid 10-digit mobile number');
       return;
     }
     const success = await login(loginMobile, loginPassword);
@@ -80,13 +97,14 @@ export default function AuthModal() {
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError(null);
     if (regName.trim().length < 2) {
-      alert('Owner name must be at least 2 characters');
+      setValidationError('Owner name must be at least 2 characters');
       return;
     }
     const digits = regMobile.replace(/\D/g, '');
     if (digits.length < 10) {
-      alert('Enter a valid 10-digit mobile number');
+      setValidationError('Enter a valid 10-digit mobile number');
       return;
     }
     await sendOtp(regName.trim(), regMobile);
@@ -94,8 +112,9 @@ export default function AuthModal() {
 
   const handleConfirmOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError(null);
     if (otp.length < 6) {
-      alert('Please enter all 6 digits of the OTP');
+      setValidationError('Please enter all 6 digits of the OTP');
       return;
     }
     const success = await confirmOtp(otp);
@@ -104,12 +123,13 @@ export default function AuthModal() {
 
   const handleRegisterDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError(null);
     if (regPassword.length < 8) {
-      alert('Password must be at least 8 characters');
+      setValidationError('Password must be at least 8 characters');
       return;
     }
     if (!regDairyName || !regVillage || !regTaluka || !regDistrict || !regState) {
-      alert('Please fill out all address and dairy name fields');
+      setValidationError('Please fill out all address and dairy name fields');
       return;
     }
     const success = await register({
@@ -148,18 +168,25 @@ export default function AuthModal() {
       />
 
       {/* Modal */}
-      <div className="relative w-full max-w-lg bg-white border border-[#dfe1e6] rounded-2xl shadow-2xl overflow-hidden z-10 max-h-[90vh] overflow-y-auto mx-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        className="relative w-full max-w-lg bg-white border border-[#dfe1e6] rounded-2xl shadow-2xl overflow-hidden z-10 max-h-[90vh] overflow-y-auto mx-4"
+      >
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#dfe1e6] bg-[#f4f5f7]">
-          <h3 className="text-sm font-bold text-[#091e42] font-display">
+          <h3 id="auth-modal-title" className="text-sm font-bold text-[#091e42] font-display">
             {authModalMode === 'login' ? t('auth', 'signInTitle') : t('auth', 'registerTitle')}
           </h3>
           <div className="flex items-center gap-3">
             <LanguageSelector variant="minimal" />
             <button
+              type="button"
+              aria-label="Close authentication modal"
               onClick={handleClose}
-              className="p-1 rounded-lg border border-[#dfe1e6] text-gray-500 hover:text-black transition cursor-pointer font-bold"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg border border-[#dfe1e6] text-gray-600 hover:text-black transition cursor-pointer font-bold"
             >
               <X className="w-4 h-4" />
             </button>
@@ -167,10 +194,13 @@ export default function AuthModal() {
         </div>
 
         {/* Error Box */}
-        {error && (
-          <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg font-semibold flex items-start gap-2">
-            <span className="text-red-500 mt-0.5 shrink-0">⚠</span>
-            <span>{error}</span>
+        {(validationError || error) && (
+          <div
+            role="alert"
+            className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-semibold flex items-start gap-2"
+          >
+            <span className="text-red-600 mt-0.5 shrink-0" aria-hidden="true">⚠</span>
+            <span>{validationError || error}</span>
           </div>
         )}
 

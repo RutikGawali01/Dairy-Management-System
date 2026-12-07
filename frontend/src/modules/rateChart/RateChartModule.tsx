@@ -233,6 +233,7 @@ export const RateChartModule: React.FC = () => {
           {/* Milk Type Filter */}
           <div>
             <select
+              aria-label="Filter rate charts by milk type"
               value={filterMilkType}
               onChange={(e) => setFilterMilkType(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"
@@ -246,6 +247,7 @@ export const RateChartModule: React.FC = () => {
           {/* Method Filter */}
           <div>
             <select
+              aria-label="Filter rate charts by calculation method"
               value={filterMethod}
               onChange={(e) => setFilterMethod(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"
@@ -259,6 +261,7 @@ export const RateChartModule: React.FC = () => {
           {/* Status Filter */}
           <div>
             <select
+              aria-label="Filter rate charts by status"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value as any)}
               className="w-full light-input rounded-xl text-xs py-2 px-3 bg-white font-medium"

@@ -48,7 +48,8 @@ export default function LanguageSelector({ variant = 'light' }: LanguageSelector
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-200 cursor-pointer ${getButtonStyles()}`}
+        aria-label="Select interface language"
+        className={`min-h-[40px] sm:min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-200 cursor-pointer ${getButtonStyles()}`}
         aria-expanded={isOpen}
         aria-haspopup="true"
       >

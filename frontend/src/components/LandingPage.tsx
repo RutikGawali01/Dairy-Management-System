@@ -117,6 +117,7 @@ export default function LandingPage() {
               <div className="relative w-40 md:w-56">
                 <input 
                   type="text" 
+                  aria-label="Search farmers in preview"
                   placeholder={t('nav', 'searchFarmers')} 
                   className="w-full bg-[#fafbfc] border border-[#dfe1e6] hover:border-gray-400 text-xs px-3 py-1.5 pl-8 rounded-lg focus:outline-none focus:border-brand-500 transition text-[#091e42] font-medium"
                 />
@@ -362,6 +363,7 @@ export default function LandingPage() {
                     <div>
                       <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('landing', 'milkType')}</label>
                       <select 
+                        aria-label="Demo milk type"
                         value={demoMilkType} 
                         onChange={(e) => setDemoMilkType(e.target.value as any)}
                         className="mt-1 w-full bg-[#fafbfc] border border-[#dfe1e6] rounded-lg text-xs py-2 px-2.5 text-[#091e42] font-semibold outline-none focus:border-brand-500 transition"
@@ -374,6 +376,7 @@ export default function LandingPage() {
                       <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('landing', 'quantityLitres')}</label>
                       <input 
                         type="number" 
+                        aria-label="Demo milk quantity in liters"
                         value={demoQty} 
                         onChange={(e) => setDemoQty(Number(e.target.value))}
                         className="mt-1 w-full light-input rounded-lg text-xs py-1.5 px-2.5"
@@ -383,6 +386,7 @@ export default function LandingPage() {
                       <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('landing', 'fatPercent')}</label>
                       <input 
                         type="number" 
+                        aria-label="Demo milk fat percentage"
                         step="0.1" 
                         value={demoFat} 
                         onChange={(e) => setDemoFat(Number(e.target.value))}
@@ -393,6 +397,7 @@ export default function LandingPage() {
                       <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{t('landing', 'snfPercent')}</label>
                       <input 
                         type="number" 
+                        aria-label="Demo milk SNF percentage"
                         step="0.1" 
                         value={demoSnf} 
                         onChange={(e) => setDemoSnf(Number(e.target.value))}
