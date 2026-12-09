@@ -1,4 +1,4 @@
-import { redis } from "../config/redis.js";
+import { redis, isRedisConnected } from "../config/redis.js";
 import logger from "../config/logger.js";
 import { cacheKeys } from "../utils/cacheKeys.js";
 import { recordCacheOutcome } from "../utils/requestMetrics.js";
@@ -78,7 +78,7 @@ class CacheService {
   async get<T>(key: string, options?: { trackMetrics?: boolean }): Promise<T | null> {
     const track = options?.trackMetrics !== false;
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         const data = await redis.get(key);
         if (data !== null) {
           if (track) {
@@ -141,7 +141,7 @@ class CacheService {
     }
     const serialized = safeSerialize(value);
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         await redis.set(key, serialized, { EX: ttl });
         this.stats.sets += 1;
         return;
@@ -165,7 +165,7 @@ class CacheService {
    */
   async del(key: string): Promise<void> {
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         await redis.del(key);
       }
       this.stats.invalidations += 1;
@@ -184,7 +184,7 @@ class CacheService {
    */
   async exists(key: string): Promise<boolean> {
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         const result = await redis.exists(key);
         return result === 1;
       }
@@ -209,7 +209,7 @@ class CacheService {
    */
   async clearPattern(pattern: string): Promise<void> {
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         const batch: string[] = [];
         for await (const chunk of redis.scanIterator({ MATCH: pattern, COUNT: 100 })) {
           if (Array.isArray(chunk)) {
@@ -248,7 +248,7 @@ class CacheService {
   async getDomainVersion(dairyId: string, domain: string): Promise<number> {
     const verKey = cacheKeys.domainVersion(dairyId, domain);
     try {
-      if (redis.isOpen) {
+      if (isRedisConnected() && redis.isReady) {
         const raw = await redis.get(verKey);
         if (raw) {
           const parsed = Number.parseInt(raw, 10);
@@ -278,7 +278,7 @@ class CacheService {
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        if (redis.isOpen) {
+        if (isRedisConnected() && redis.isReady) {
           await redis.incr(verKey);
           this.stats.invalidations += 1;
           return true;
