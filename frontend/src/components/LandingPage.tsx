@@ -5,11 +5,9 @@ import {
   Milk, 
   Users, 
   ShoppingBag, 
-  Search, 
   ArrowRight, 
   CheckCircle2, 
   Calculator, 
-  ChevronDown,
   Menu,
   X,
   CreditCard,
@@ -213,61 +211,29 @@ export default function LandingPage() {
 
               {/* Desktop Nav Links */}
               <nav className="hidden lg:flex items-center gap-6">
-                <div className="relative group">
-                  <button className="flex items-center gap-1 text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition cursor-pointer">
-                    {t('nav', 'features')} <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-gray-600 transition" />
-                  </button>
-                  {/* Dropdown menu */}
-                  <div className="absolute left-0 mt-2 w-64 bg-white border border-[#dfe1e6] rounded-xl shadow-xl p-4 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition duration-200 translate-y-2 group-hover:translate-y-0 z-10">
-                    <div className="space-y-3">
-                      <div>
-                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('landing', 'recordMilkIntakeTitle')}</h4>
-                        <p className="text-xs text-gray-500 mt-0.5">{t('landing', 'recordMilkIntakeDesc')}</p>
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('landing', 'farmerDirectoryTitle')}</h4>
-                        <p className="text-xs text-gray-500 mt-0.5">{t('landing', 'farmerDirectoryDesc')}</p>
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('landing', 'feedInventoryTitle')}</h4>
-                        <p className="text-xs text-gray-500 mt-0.5">{t('landing', 'feedInventoryDesc')}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="relative group">
-                  <button className="flex items-center gap-1 text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition cursor-pointer">
-                    {t('nav', 'rateSheets')} <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-gray-600 transition" />
-                  </button>
-                  <div className="absolute left-0 mt-2 w-56 bg-white border border-[#dfe1e6] rounded-xl shadow-xl p-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition duration-200 translate-y-2 group-hover:translate-y-0 z-10">
-                    <div className="space-y-2 text-xs">
-                      <a href="#" className="block p-2 hover:bg-gray-50 rounded-lg text-gray-600 hover:text-[#091e42] font-medium">{t('auth', 'fixedRate')}</a>
-                      <a href="#" className="block p-2 hover:bg-gray-50 rounded-lg text-gray-600 hover:text-[#091e42] font-medium">{t('auth', 'fatBasedOnly')}</a>
-                      <a href="#" className="block p-2 hover:bg-gray-50 rounded-lg text-gray-600 hover:text-[#091e42] font-medium">{t('auth', 'fatSnfBased')}</a>
-                    </div>
-                  </div>
-                </div>
-
-                <a href="#" className="text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition">{t('nav', 'pricing')}</a>
-                <a href="#" className="text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition">{t('nav', 'caseStudies')}</a>
+                <a
+                  href="#features-section"
+                  className="text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition"
+                >
+                  {t('nav', 'features')}
+                </a>
+                <a
+                  href="#how-it-works"
+                  className="text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition"
+                >
+                  {t('landingShowcase', 'seeHowItWorks')}
+                </a>
+                <a
+                  href="#demo-section"
+                  className="text-sm font-semibold text-[#505f79] hover:text-[#091e42] transition"
+                >
+                  {t('landing', 'seeDemo')}
+                </a>
               </nav>
             </div>
 
-            {/* Right Side: Search, Language, Profile/CTA */}
-            <div className="hidden sm:flex items-center gap-4">
-              
-              {/* Search Bar Mock */}
-              <div className="relative w-40 md:w-56">
-                <input 
-                  type="text" 
-                  aria-label={t('nav', 'searchFarmers')}
-                  placeholder={t('nav', 'searchFarmers')} 
-                  className="w-full bg-[#fafbfc] border border-[#dfe1e6] hover:border-gray-400 text-xs px-3 py-1.5 pl-8 rounded-lg focus:outline-none focus:border-brand-500 transition text-[#091e42] font-medium"
-                />
-                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
-              </div>
-
+            {/* Right Side: Language, Profile/CTA */}
+            <div className="hidden lg:flex items-center gap-3">
               {/* Language Switcher */}
               <LanguageSelector variant="light" />
 
@@ -309,13 +275,16 @@ export default function LandingPage() {
               <LanguageSelector variant="light" />
               <button 
                 onClick={() => setAuthModal(true, 'register')}
-                className="bg-[#0052cc] text-white text-xs px-3 py-1.5 rounded-lg font-bold transition"
+                className="bg-[#0052cc] text-white text-xs px-3 py-1.5 rounded-lg font-bold transition cursor-pointer"
               >
                 {t('auth', 'signUp')}
               </button>
               <button
+                type="button"
+                aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-1.5 rounded-lg border border-[#dfe1e6] text-gray-500 hover:bg-gray-50 transition"
+                className="p-1.5 rounded-lg border border-[#dfe1e6] text-gray-500 hover:bg-gray-50 transition cursor-pointer"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
@@ -327,9 +296,27 @@ export default function LandingPage() {
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
           <div className="lg:hidden border-b border-[#dfe1e6] bg-[#fafbfc] px-4 pt-2 pb-6 space-y-3 shadow-md">
-            <a href="#" className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold">{t('nav', 'features')}</a>
-            <a href="#" className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold">{t('nav', 'rateSheets')}</a>
-            <a href="#" className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold">{t('nav', 'pricing')}</a>
+            <a
+              href="#features-section"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold"
+            >
+              {t('nav', 'features')}
+            </a>
+            <a
+              href="#how-it-works"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold"
+            >
+              {t('landingShowcase', 'seeHowItWorks')}
+            </a>
+            <a
+              href="#demo-section"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm text-[#505f79] hover:text-[#091e42] font-semibold"
+            >
+              {t('landing', 'seeDemo')}
+            </a>
             {user ? (
               <div className="pt-2 flex flex-col gap-2">
                 <button 
