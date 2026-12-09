@@ -18,7 +18,9 @@ import {
   Sparkles,
   LayoutDashboard,
   AlertCircle,
-  ArrowDown
+  ArrowDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 interface FeatureSolutionItem {
@@ -155,7 +157,42 @@ export default function LandingPage() {
   const [activeTab, setActiveTab] = useState<'collection' | 'farmers' | 'feed'>('collection');
   const [activeStep, setActiveStep] = useState(0);
   const [activeGallery, setActiveGallery] = useState(0);
+  const [featureSlide, setFeatureSlide] = useState(0);
+  const [visibleSlides, setVisibleSlides] = useState(3);
+  const [isSliderPaused, setIsSliderPaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const maxFeatureSlide = Math.max(0, featureSolutions.length - visibleSlides);
+
+  useEffect(() => {
+    const updateVisibleSlides = () => {
+      if (window.innerWidth >= 1024) {
+        setVisibleSlides(3);
+      } else if (window.innerWidth >= 768) {
+        setVisibleSlides(2);
+      } else {
+        setVisibleSlides(1);
+      }
+    };
+    updateVisibleSlides();
+    window.addEventListener('resize', updateVisibleSlides);
+    return () => window.removeEventListener('resize', updateVisibleSlides);
+  }, []);
+
+  useEffect(() => {
+    setFeatureSlide((prev) => Math.min(prev, maxFeatureSlide));
+  }, [maxFeatureSlide]);
+
+  useEffect(() => {
+    if (isSliderPaused || maxFeatureSlide === 0) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setFeatureSlide((prev) => (prev >= maxFeatureSlide ? 0 : prev + 1));
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [isSliderPaused, maxFeatureSlide]);
 
   // Initialize auth state from local storage on mount
   useEffect(() => {
@@ -725,68 +762,153 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featureSolutions.map((item, idx) => {
-              const Icon = item.icon;
-              return (
-                <article
-                  key={item.id}
-                  className="group bg-white border border-[#dfe1e6] rounded-2xl p-6 shadow-sm hover:shadow-lg hover:border-[#0052cc]/40 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-3 mb-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl bg-[#deebff] text-[#0052cc] flex items-center justify-center shrink-0 group-hover:bg-[#0052cc] group-hover:text-white transition-colors">
-                          <Icon className="w-5 h-5" />
+          {/* Quick Module Pill Selector + Arrow Controls */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
+            <div className="flex flex-wrap justify-center sm:justify-start gap-2">
+              {featureSolutions.map((item, idx) => {
+                const targetSlide = Math.min(idx, maxFeatureSlide);
+                const isInView = idx >= featureSlide && idx < featureSlide + visibleSlides;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setFeatureSlide(targetSlide)}
+                    aria-pressed={isInView}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
+                      isInView
+                        ? 'bg-[#0052cc] text-white shadow-sm'
+                        : 'bg-white border border-[#dfe1e6] text-[#42526e] hover:border-[#0052cc]/40 hover:text-[#091e42]'
+                    }`}
+                  >
+                    0{idx + 1} · {item.tag}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Previous solution slide"
+                onClick={() => setFeatureSlide((prev) => (prev <= 0 ? maxFeatureSlide : prev - 1))}
+                className="w-10 h-10 rounded-full bg-white border border-[#dfe1e6] hover:border-[#0052cc] hover:text-[#0052cc] text-[#091e42] flex items-center justify-center shadow-sm transition cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next solution slide"
+                onClick={() => setFeatureSlide((prev) => (prev >= maxFeatureSlide ? 0 : prev + 1))}
+                className="w-10 h-10 rounded-full bg-white border border-[#dfe1e6] hover:border-[#0052cc] hover:text-[#0052cc] text-[#091e42] flex items-center justify-center shadow-sm transition cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Animated Horizontal Slider Viewport */}
+          <div
+            className="overflow-hidden -mx-3 py-2"
+            onMouseEnter={() => setIsSliderPaused(true)}
+            onMouseLeave={() => setIsSliderPaused(false)}
+            onFocusCapture={() => setIsSliderPaused(true)}
+            onBlurCapture={() => setIsSliderPaused(false)}
+            role="region"
+            aria-roledescription="carousel"
+            aria-label={t('landingShowcase', 'featuresTitle')}
+          >
+            <div
+              className="flex transition-transform duration-500 ease-out will-change-transform"
+              style={{ transform: `translateX(-${(featureSlide * 100) / visibleSlides}%)` }}
+            >
+              {featureSolutions.map((item, idx) => {
+                const Icon = item.icon;
+                const isActiveCard = idx >= featureSlide && idx < featureSlide + visibleSlides;
+                return (
+                  <div
+                    key={item.id}
+                    className="shrink-0 px-3"
+                    style={{ flex: `0 0 ${100 / visibleSlides}%` }}
+                  >
+                    <article
+                      className={`group h-full bg-white border rounded-2xl p-6 shadow-sm hover:shadow-xl hover:border-[#0052cc]/40 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between ${
+                        isActiveCard ? 'border-[#dfe1e6] opacity-100 scale-100' : 'border-[#dfe1e6]/70 opacity-85 scale-[0.98]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-3 mb-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-[#deebff] text-[#0052cc] flex items-center justify-center shrink-0 group-hover:bg-[#0052cc] group-hover:text-white group-hover:scale-105 transition-all duration-300">
+                              <Icon className="w-5 h-5" />
+                            </div>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0747a6]">
+                              {item.tag}
+                            </span>
+                          </div>
+                          <span className="text-xs font-extrabold text-[#dfe1e6] group-hover:text-[#0052cc]/40 transition-colors">
+                            0{idx + 1}
+                          </span>
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#0747a6]">
-                          {item.tag}
-                        </span>
-                      </div>
-                      <span className="text-xs font-extrabold text-[#dfe1e6] group-hover:text-[#0052cc]/40 transition-colors">
-                        0{idx + 1}
-                      </span>
-                    </div>
 
-                    <h3 className="text-lg font-bold text-[#091e42] font-display mb-5 leading-snug">
-                      {item.title}
-                    </h3>
+                        <h3 className="text-lg font-bold text-[#091e42] font-display mb-5 leading-snug">
+                          {item.title}
+                        </h3>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div className="rounded-xl border border-rose-100 border-l-4 border-l-rose-400 bg-rose-50/50 p-3.5 transition-colors group-hover:bg-rose-50/80">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                            <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px]">
+                              {t('landingShowcase', 'problemSolvedLabel')}
+                            </p>
+                          </div>
+                          <p className="text-xs text-[#42526e] font-medium leading-relaxed">
+                            {item.problem}
+                          </p>
+                        </div>
+
+                        <div className="flex justify-center -my-1">
+                          <span className="w-6 h-6 rounded-full bg-[#fafbfc] border border-[#dfe1e6] flex items-center justify-center text-[#0052cc] group-hover:translate-y-0.5 transition-transform duration-300">
+                            <ArrowDown className="w-3 h-3" />
+                          </span>
+                        </div>
+
+                        <div className="rounded-xl border border-emerald-100 border-l-4 border-l-emerald-500 bg-emerald-50/50 p-3.5 transition-colors group-hover:bg-emerald-50/80">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                            <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px]">
+                              {t('landingShowcase', 'howSolvesLabel')}
+                            </p>
+                          </div>
+                          <p className="text-xs text-[#091e42] font-medium leading-relaxed">
+                            {item.solution}
+                          </p>
+                        </div>
+                      </div>
+                    </article>
                   </div>
+                );
+              })}
+            </div>
+          </div>
 
-                  <div className="space-y-2.5">
-                    <div className="rounded-xl border border-rose-100 border-l-4 border-l-rose-400 bg-rose-50/50 p-3.5">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px]">
-                          {t('landingShowcase', 'problemSolvedLabel')}
-                        </p>
-                      </div>
-                      <p className="text-xs text-[#42526e] font-medium leading-relaxed">
-                        {item.problem}
-                      </p>
-                    </div>
-
-                    <div className="flex justify-center -my-1">
-                      <span className="w-6 h-6 rounded-full bg-[#fafbfc] border border-[#dfe1e6] flex items-center justify-center text-[#505f79]">
-                        <ArrowDown className="w-3 h-3" />
-                      </span>
-                    </div>
-
-                    <div className="rounded-xl border border-emerald-100 border-l-4 border-l-emerald-500 bg-emerald-50/50 p-3.5">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                        <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px]">
-                          {t('landingShowcase', 'howSolvesLabel')}
-                        </p>
-                      </div>
-                      <p className="text-xs text-[#091e42] font-medium leading-relaxed">
-                        {item.solution}
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+          {/* Slider Progress Dots */}
+          <div className="mt-6 flex items-center justify-center gap-2">
+            {Array.from({ length: maxFeatureSlide + 1 }).map((_, dotIdx) => (
+              <button
+                key={dotIdx}
+                type="button"
+                aria-label={`Go to slide ${dotIdx + 1}`}
+                aria-pressed={featureSlide === dotIdx}
+                onClick={() => setFeatureSlide(dotIdx)}
+                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                  featureSlide === dotIdx
+                    ? 'w-7 bg-[#0052cc]'
+                    : 'w-2 bg-[#dfe1e6] hover:bg-[#505f79]'
+                }`}
+              />
+            ))}
           </div>
         </div>
       </section>
