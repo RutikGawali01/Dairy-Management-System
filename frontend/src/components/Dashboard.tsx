@@ -1339,7 +1339,7 @@ export default function Dashboard() {
 
                 {milkStatus === 'loading' && todayCollections.length === 0 ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full min-w-[640px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                           <th className="py-2.5">{t('dashboard', 'code')}</th>
@@ -1362,7 +1362,7 @@ export default function Dashboard() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full min-w-[640px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                           <th className="py-2.5">{t('dashboard', 'code')}</th>
@@ -1978,7 +1978,7 @@ export default function Dashboard() {
 
               <div className="rounded-xl border border-gray-300 overflow-hidden bg-white shadow-xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse [&_th]:border-r [&_th]:border-gray-200 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-gray-200 [&_td:last-child]:border-r-0">
+                  <table className="w-full min-w-[860px] text-left text-sm border-collapse [&_th]:border-r [&_th]:border-gray-200 [&_th:last-child]:border-r-0 [&_td]:border-r [&_td]:border-gray-200 [&_td:last-child]:border-r-0">
                     <thead>
                       <tr className="bg-slate-100/90 border-b border-gray-300 text-gray-600 font-bold uppercase text-xs tracking-wider">
                         <th className="py-3.5 px-4 w-12 text-center">#</th>
@@ -2415,15 +2415,64 @@ export default function Dashboard() {
                 </div>
 
                 {/* Sales History */}
-                <div className="lg:col-span-8 light-panel rounded-xl p-6">
+                <div className="lg:col-span-8 min-w-0 light-panel rounded-xl p-4 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-4 border-b pb-3">
                     <div>
                       <h3 className="text-sm font-bold text-[#091e42] uppercase tracking-wider">{t('dashboard', 'feedSalesHistory')}</h3>
                       <p className="text-[11px] text-gray-500 mt-0.5">All feed sales issued to farmers with payment mode and printable slips.</p>
                     </div>
                   </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+
+                  {/* Mobile Card View */}
+                  <div className="md:hidden space-y-3">
+                    {feedStatus === 'loading' && sales.length === 0 ? (
+                      <div className="py-6 text-center text-xs text-gray-400">Loading...</div>
+                    ) : sales.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-gray-400">{t('dashboard', 'noSalesRecorded')}</div>
+                    ) : paginateItems(sales, salesPage, salesPageSize).map((s) => (
+                      <div key={s.id} className="rounded-xl border border-[#dfe1e6] bg-[#fafbfc] p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#091e42] truncate">
+                              {s.customer?.name ?? '—'} <span className="text-xs font-medium text-gray-500">({s.customer?.code ?? '—'})</span>
+                            </p>
+                            <p className="text-[11px] text-gray-500 mt-0.5">
+                              {s.saleDate ? s.saleDate.split('T')[0] : '—'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${s.isCashPayment ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
+                              {s.isCashPayment ? t('dashboard', 'paid') : t('dashboard', 'credit')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openFeedReceipt(s)}
+                              aria-label="Print Feed Slip"
+                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-[#dfe1e6] bg-white text-gray-600 hover:text-[#0052cc] transition cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-200/80 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-medium text-gray-700 truncate">{s.foodPurchase?.foodName ?? '—'}</p>
+                            <p className="text-[11px] text-gray-500">{t('dashboard', 'qty')}: <span className="font-mono font-bold text-[#091e42]">{s.quantity}</span></p>
+                          </div>
+                          <div className="text-right shrink-0 font-mono">
+                            <p className="font-bold text-[#091e42]">₹{s.totalAmount?.toFixed(2) ?? '0.00'}</p>
+                            {!s.isCashPayment && s.pendingAmount > 0 && (
+                              <p className="text-[10px] text-amber-600 font-semibold">Bal: ₹{s.pendingAmount.toFixed(2)}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table View */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full min-w-[680px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                           <th className="py-2.5">{t('dashboard', 'date')}</th>
@@ -2508,7 +2557,7 @@ export default function Dashboard() {
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full min-w-[720px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                           <th className="py-2.5">Date</th>
@@ -2580,7 +2629,7 @@ export default function Dashboard() {
                     <p className="text-[11px] text-gray-500 mt-0.5">Completed batches where all bags have been sold.</p>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full min-w-[460px] text-left text-xs border-collapse">
                       <thead>
                         <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                           <th className="py-2.5">Feed</th>
@@ -2637,7 +2686,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full min-w-[640px] text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                         <th className="py-2.5">Code</th>
@@ -2881,9 +2930,97 @@ export default function Dashboard() {
             </div>
 
             {/* Advances Table */}
-            <div className="light-panel rounded-xl p-6">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+            <div className="light-panel rounded-xl p-4 sm:p-6">
+              {/* Mobile Card View */}
+              <div className="md:hidden space-y-3">
+                {advLoading && filteredAdvances.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-gray-400">Loading...</div>
+                ) : filteredAdvances.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-gray-400">{t('dashboard', 'noAdvancesFound')}</div>
+                ) : paginateItems(filteredAdvances, advancesPage, advancesPageSize).map((adv) => {
+                  const farmer = farmers.find(f => f.id === adv.customerId);
+                  const code = farmer ? farmer.code : (adv.customer as any)?.code;
+                  return (
+                    <div key={adv.id} className="rounded-xl border border-[#dfe1e6] bg-[#fafbfc] p-3.5 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono text-xs font-bold text-[#0052cc]">{adv.advanceNumber}</span>
+                            {code !== undefined && code !== null && (
+                              <span className="font-mono font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 text-[10px]">
+                                #{code}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-bold text-[#091e42] mt-0.5 truncate">{adv.customer?.name ?? '—'}</p>
+                          <p className="text-[11px] text-gray-500">
+                            {adv.givenDate ? String(adv.givenDate).split('T')[0] : '—'}
+                            {adv.customer?.mobile ? ` · ${adv.customer.mobile}` : ''}
+                          </p>
+                        </div>
+                        <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold ${adv.status === 'ACTIVE'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : adv.status === 'PARTIALLY_RECOVERED'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-green-50 text-green-700 border border-green-200'
+                          }`}>
+                          {adv.status === 'ACTIVE' ? t('dashboard', 'active') : adv.status === 'PARTIALLY_RECOVERED' ? t('dashboard', 'partiallyRecovered') : t('dashboard', 'closed')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 rounded-lg bg-white border border-gray-200 p-2.5 text-center font-mono">
+                        <div>
+                          <span className="block text-[9px] font-sans font-bold uppercase text-gray-500">Original</span>
+                          <span className="text-xs font-bold text-[#091e42]">₹{Number(adv.originalAmount || 0).toFixed(2)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[9px] font-sans font-bold uppercase text-gray-500">Recovered</span>
+                          <span className="text-xs font-bold text-green-700">₹{Number(adv.recoveredAmount || 0).toFixed(2)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[9px] font-sans font-bold uppercase text-gray-500">Pending</span>
+                          <span className="text-xs font-bold text-amber-700">₹{Number(adv.pendingAmount || 0).toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        {adv.status !== 'CLOSED' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedAdvance(adv);
+                              setRepayAmount('');
+                              setRepayNotes('');
+                              setRepaymentModalOpen(true);
+                            }}
+                            className="min-h-[36px] px-3 py-1.5 text-xs bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 font-bold rounded-lg transition cursor-pointer"
+                          >
+                            + Repay
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setSelectedAdvance(adv);
+                            setHistoryModalOpen(true);
+                            const freshAdv = await getAdvanceById(adv.id);
+                            if (freshAdv) {
+                              setSelectedAdvance(freshAdv);
+                            }
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 text-xs bg-white border border-[#dfe1e6] hover:bg-gray-100 text-gray-700 font-bold rounded-lg transition cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <HistoryIcon className="w-3.5 h-3.5" /> History
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[780px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-gray-200 text-gray-500 font-semibold uppercase text-[10px]">
                       <th className="py-3">{t('dashboard', 'advanceNumber')}</th>
