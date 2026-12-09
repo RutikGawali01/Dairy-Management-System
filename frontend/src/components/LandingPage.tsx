@@ -16,7 +16,9 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   Sparkles,
-  LayoutDashboard
+  LayoutDashboard,
+  AlertCircle,
+  ArrowDown
 } from 'lucide-react';
 
 interface FeatureSolutionItem {
@@ -25,8 +27,6 @@ interface FeatureSolutionItem {
   title: string;
   problem: string;
   solution: string;
-  screenshot: string;
-  screenshotAlt: string;
   icon: typeof Milk;
 }
 
@@ -55,8 +55,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'milkTitle'),
       problem: t('landingShowcase', 'milkProblem'),
       solution: t('landingShowcase', 'milkSolution'),
-      screenshot: '/screenshots/milk-desktop.png',
-      screenshotAlt: t('landingShowcase', 'milkAlt'),
       icon: Milk,
     },
     {
@@ -65,8 +63,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'ratesTitle'),
       problem: t('landingShowcase', 'ratesProblem'),
       solution: t('landingShowcase', 'ratesSolution'),
-      screenshot: '/screenshots/rates-desktop.png',
-      screenshotAlt: t('landingShowcase', 'ratesAlt'),
       icon: FileSpreadsheet,
     },
     {
@@ -75,8 +71,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'farmersTitle'),
       problem: t('landingShowcase', 'farmersProblem'),
       solution: t('landingShowcase', 'farmersSolution'),
-      screenshot: '/screenshots/advances-desktop.png',
-      screenshotAlt: t('landingShowcase', 'farmersAlt'),
       icon: Users,
     },
     {
@@ -85,8 +79,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'feedTitle'),
       problem: t('landingShowcase', 'feedProblem'),
       solution: t('landingShowcase', 'feedSolution'),
-      screenshot: '/screenshots/feed-desktop.png',
-      screenshotAlt: t('landingShowcase', 'feedAlt'),
       icon: ShoppingBag,
     },
     {
@@ -95,8 +87,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'billingTitle'),
       problem: t('landingShowcase', 'billingProblem'),
       solution: t('landingShowcase', 'billingSolution'),
-      screenshot: '/screenshots/billing-desktop.png',
-      screenshotAlt: t('landingShowcase', 'billingAlt'),
       icon: CreditCard,
     },
     {
@@ -105,8 +95,6 @@ export default function LandingPage() {
       title: t('landingShowcase', 'assistantTitle'),
       problem: t('landingShowcase', 'assistantProblem'),
       solution: t('landingShowcase', 'assistantSolution'),
-      screenshot: '/screenshots/assistant-desktop.png',
-      screenshotAlt: t('landingShowcase', 'assistantAlt'),
       icon: Bot,
     },
   ];
@@ -428,7 +416,7 @@ export default function LandingPage() {
       {/* ─────────────────────────────────────────────────────────────
           INTERACTIVE TABS WORKSPACE (Light Theme matching image)
           ───────────────────────────────────────────────────────────── */}
-      <section id="demo-section" className="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 bg-white">
+      <section id="demo-section" className="scroll-mt-16 py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 bg-white">
         
         {/* The Capsule Tab bar (exactly matches screenshot capsule) */}
         <div className="flex justify-center mb-10">
@@ -723,7 +711,7 @@ export default function LandingPage() {
       {/* ─────────────────────────────────────────────────────────────
           PROBLEM -> SOLUTION FEATURE SHOWCASE (Real Dairy Challenges)
           ───────────────────────────────────────────────────────────── */}
-      <section id="features-section" className="py-20 bg-[#fafbfc] border-t border-[#dfe1e6]/60">
+      <section id="features-section" className="scroll-mt-16 py-20 bg-[#fafbfc] border-t border-[#dfe1e6]/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-14">
             <div className="inline-flex items-center gap-1.5 bg-[#deebff] text-[#0747a6] text-xs font-bold px-3 py-1 rounded-full mb-4">
@@ -737,39 +725,63 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {featureSolutions.map((item) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {featureSolutions.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <article
                   key={item.id}
-                  className="bg-white border border-[#dfe1e6] rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition duration-300 flex flex-col"
+                  className="group bg-white border border-[#dfe1e6] rounded-2xl p-6 shadow-sm hover:shadow-lg hover:border-[#0052cc]/40 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between"
                 >
-                  <div className="border-b border-[#dfe1e6] bg-[#fafbfc]">
-                    <img
-                      src={item.screenshot}
-                      alt={item.screenshotAlt}
-                      loading="lazy"
-                      className="w-full h-44 object-cover object-top"
-                    />
-                  </div>
-                  <div className="p-6 flex-1 flex flex-col space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0747a6] bg-[#deebff] px-2.5 py-1 rounded-full">
-                        <Icon className="w-3.5 h-3.5 text-[#0052cc]" />
-                        {item.tag}
+                  <div>
+                    <div className="flex items-center justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-[#deebff] text-[#0052cc] flex items-center justify-center shrink-0 group-hover:bg-[#0052cc] group-hover:text-white transition-colors">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#0747a6]">
+                          {item.tag}
+                        </span>
+                      </div>
+                      <span className="text-xs font-extrabold text-[#dfe1e6] group-hover:text-[#0052cc]/40 transition-colors">
+                        0{idx + 1}
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-[#091e42] font-display">{item.title}</h3>
-                    <div className="space-y-2.5 text-xs leading-relaxed">
-                      <div className="rounded-xl bg-rose-50/70 border border-rose-100 p-3">
-                        <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px] mb-1">{t('landingShowcase', 'problemSolvedLabel')}</p>
-                        <p className="text-[#42526e] font-medium">{item.problem}</p>
+
+                    <h3 className="text-lg font-bold text-[#091e42] font-display mb-5 leading-snug">
+                      {item.title}
+                    </h3>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl border border-rose-100 border-l-4 border-l-rose-400 bg-rose-50/50 p-3.5">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px]">
+                          {t('landingShowcase', 'problemSolvedLabel')}
+                        </p>
                       </div>
-                      <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 p-3">
-                        <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px] mb-1">{t('landingShowcase', 'howSolvesLabel')}</p>
-                        <p className="text-[#091e42] font-medium">{item.solution}</p>
+                      <p className="text-xs text-[#42526e] font-medium leading-relaxed">
+                        {item.problem}
+                      </p>
+                    </div>
+
+                    <div className="flex justify-center -my-1">
+                      <span className="w-6 h-6 rounded-full bg-[#fafbfc] border border-[#dfe1e6] flex items-center justify-center text-[#505f79]">
+                        <ArrowDown className="w-3 h-3" />
+                      </span>
+                    </div>
+
+                    <div className="rounded-xl border border-emerald-100 border-l-4 border-l-emerald-500 bg-emerald-50/50 p-3.5">
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px]">
+                          {t('landingShowcase', 'howSolvesLabel')}
+                        </p>
                       </div>
+                      <p className="text-xs text-[#091e42] font-medium leading-relaxed">
+                        {item.solution}
+                      </p>
                     </div>
                   </div>
                 </article>
@@ -782,7 +794,7 @@ export default function LandingPage() {
       {/* ─────────────────────────────────────────────────────────────
           HOW IT WORKS (Step-by-step Workflow + Dashboard Tour)
           ───────────────────────────────────────────────────────────── */}
-      <section id="how-it-works" className="py-20 bg-white border-t border-[#dfe1e6]/60">
+      <section id="how-it-works" className="scroll-mt-16 py-20 bg-white border-t border-[#dfe1e6]/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-12">
             <div className="inline-flex items-center gap-1.5 bg-[#deebff] text-[#0747a6] text-xs font-bold px-3 py-1 rounded-full mb-4">

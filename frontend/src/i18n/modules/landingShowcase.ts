@@ -110,7 +110,7 @@ export const landingShowcaseTranslations: Record<Language, LandingShowcaseTransl
 
     featuresBadge: 'Built for Indian Dairy Operations',
     featuresTitle: 'Every Dairy Bottleneck, Solved in One Place',
-    featuresSubtitle: 'See the exact operational problem each DairyFlow module eliminates — with real screens from the live workspace.',
+    featuresSubtitle: 'See the exact operational problem each DairyFlow module eliminates — and how our unified system solves it.',
     problemSolvedLabel: 'Problem Solved',
     howSolvesLabel: 'How DairyFlow Solves It',
 
@@ -210,7 +210,7 @@ export const landingShowcaseTranslations: Record<Language, LandingShowcaseTransl
 
     featuresBadge: 'भारतीय डेयरी संचालन के लिए निर्मित',
     featuresTitle: 'डेयरी की हर समस्या, एक ही जगह हल',
-    featuresSubtitle: 'देखें कि डेयरीफ्लो का प्रत्येक मॉड्यूल किस वास्तविक समस्या को दूर करता है — लाइव वर्कस्पेस स्क्रीन के साथ।',
+    featuresSubtitle: 'देखें कि डेयरीफ्लो का प्रत्येक मॉड्यूल किस वास्तविक समस्या को दूर करता है — और यह उसे कैसे आसान बनाता है।',
     problemSolvedLabel: 'हल की गई समस्या',
     howSolvesLabel: 'डेयरीफ्लो इसे कैसे हल करता है',
 
@@ -310,7 +310,7 @@ export const landingShowcaseTranslations: Record<Language, LandingShowcaseTransl
 
     featuresBadge: 'भारतीय डेअरी व्यवसायासाठी खास निर्मित',
     featuresTitle: 'डेअरीतील प्रत्येक अडचण, एकाच ठिकाणी सोडवा',
-    featuresSubtitle: 'डेयरीफ्लोमधील प्रत्येक मॉड्यूल नेमकी कोणती समस्या सोडवते ते पहा — प्रत्यक्ष वर्कस्पेस स्क्रीनसह.',
+    featuresSubtitle: 'डेयरीफ्लोमधील प्रत्येक मॉड्यूल नेमकी कोणती समस्या सोडवते ते पहा — आणि दैनंदिन कामकाज कसे सोपे करते.',
     problemSolvedLabel: 'सुटलेली समस्या',
     howSolvesLabel: 'डेयरीफ्लो हे कसे सोडवते',
 
