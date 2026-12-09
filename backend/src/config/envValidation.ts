@@ -1,4 +1,5 @@
 import logger from "./logger.js";
+import { loadSmsConfig } from "../modules/notifications/sms/config/sms.config.js";
 
 const INSECURE_PLACEHOLDERS = new Set([
   "change-me-in-production",
@@ -8,11 +9,16 @@ const INSECURE_PLACEHOLDERS = new Set([
 ]);
 
 export function validateRequiredEnv(): void {
+  const smsConfig = loadSmsConfig();
+
   logger.info("Environment validation started", {
     nodeEnv: process.env.NODE_ENV || "development",
     portConfigured: Boolean(process.env.PORT),
     redisConfigured: Boolean(process.env.REDIS_URL?.trim()),
     aiServiceConfigured: Boolean(process.env.AI_SERVICE_URL?.trim()),
+    smsEnabled: smsConfig.enabled,
+    smsProvider: smsConfig.provider,
+    smsMode: smsConfig.mode,
   });
 
   const required = ["DATABASE_URL", "JWT_SECRET", "JWT_REFRESH_SECRET"];

@@ -12,7 +12,8 @@
     "test:phase2c": "tsx src/tests/rateChartPhase2C.test.ts",
     "test:phase2d": "tsx src/tests/rateChartPhase2D.test.ts",
     "test:phase2e": "tsx src/tests/apiContractPhase2E.test.ts",
-     "db:prod:status": "dotenv -e .env.production -o -- prisma migrate status",
+    "sms:test": "tsx src/scripts/testSmsGateway.ts",
+    "db:prod:status": "dotenv -e .env.production -o -- prisma migrate status",
     "db:prod:migrate": "dotenv -e .env.production -o -- prisma migrate deploy",
     "db:prod:validate": "dotenv -e .env.production -o -- prisma validate"
 
