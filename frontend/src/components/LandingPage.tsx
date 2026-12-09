@@ -18,9 +18,7 @@ import {
   Sparkles,
   LayoutDashboard,
   AlertCircle,
-  ArrowDown,
-  ChevronLeft,
-  ChevronRight
+  ArrowDown
 } from 'lucide-react';
 
 interface FeatureSolutionItem {
@@ -159,7 +157,6 @@ export default function LandingPage() {
   const [activeGallery, setActiveGallery] = useState(0);
   const [featureSlide, setFeatureSlide] = useState(0);
   const [visibleSlides, setVisibleSlides] = useState(3);
-  const [isSliderPaused, setIsSliderPaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const maxFeatureSlide = Math.max(0, featureSolutions.length - visibleSlides);
@@ -184,15 +181,15 @@ export default function LandingPage() {
   }, [maxFeatureSlide]);
 
   useEffect(() => {
-    if (isSliderPaused || maxFeatureSlide === 0) return;
+    if (maxFeatureSlide === 0) return;
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
     const timer = window.setInterval(() => {
       setFeatureSlide((prev) => (prev >= maxFeatureSlide ? 0 : prev + 1));
-    }, 5000);
+    }, 3500);
     return () => window.clearInterval(timer);
-  }, [isSliderPaused, maxFeatureSlide]);
+  }, [maxFeatureSlide]);
 
   // Initialize auth state from local storage on mount
   useEffect(() => {
@@ -762,63 +759,15 @@ export default function LandingPage() {
             </p>
           </div>
 
-          {/* Quick Module Pill Selector + Arrow Controls */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-            <div className="flex flex-wrap justify-center sm:justify-start gap-2">
-              {featureSolutions.map((item, idx) => {
-                const targetSlide = Math.min(idx, maxFeatureSlide);
-                const isInView = idx >= featureSlide && idx < featureSlide + visibleSlides;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setFeatureSlide(targetSlide)}
-                    aria-pressed={isInView}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
-                      isInView
-                        ? 'bg-[#0052cc] text-white shadow-sm'
-                        : 'bg-white border border-[#dfe1e6] text-[#42526e] hover:border-[#0052cc]/40 hover:text-[#091e42]'
-                    }`}
-                  >
-                    0{idx + 1} · {item.tag}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                aria-label="Previous solution slide"
-                onClick={() => setFeatureSlide((prev) => (prev <= 0 ? maxFeatureSlide : prev - 1))}
-                className="w-10 h-10 rounded-full bg-white border border-[#dfe1e6] hover:border-[#0052cc] hover:text-[#0052cc] text-[#091e42] flex items-center justify-center shadow-sm transition cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Next solution slide"
-                onClick={() => setFeatureSlide((prev) => (prev >= maxFeatureSlide ? 0 : prev + 1))}
-                className="w-10 h-10 rounded-full bg-white border border-[#dfe1e6] hover:border-[#0052cc] hover:text-[#0052cc] text-[#091e42] flex items-center justify-center shadow-sm transition cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Animated Horizontal Slider Viewport */}
+          {/* Animated Automatic Horizontal Slider Viewport */}
           <div
             className="overflow-hidden -mx-3 py-2"
-            onMouseEnter={() => setIsSliderPaused(true)}
-            onMouseLeave={() => setIsSliderPaused(false)}
-            onFocusCapture={() => setIsSliderPaused(true)}
-            onBlurCapture={() => setIsSliderPaused(false)}
             role="region"
             aria-roledescription="carousel"
             aria-label={t('landingShowcase', 'featuresTitle')}
           >
             <div
-              className="flex transition-transform duration-500 ease-out will-change-transform"
+              className="flex transition-transform duration-700 ease-in-out will-change-transform"
               style={{ transform: `translateX(-${(featureSlide * 100) / visibleSlides}%)` }}
             >
               {featureSolutions.map((item, idx) => {
@@ -893,19 +842,15 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Slider Progress Dots */}
-          <div className="mt-6 flex items-center justify-center gap-2">
+          {/* Visual Auto-Slide Progress Indicator */}
+          <div className="mt-6 flex items-center justify-center gap-2" aria-hidden="true">
             {Array.from({ length: maxFeatureSlide + 1 }).map((_, dotIdx) => (
-              <button
+              <span
                 key={dotIdx}
-                type="button"
-                aria-label={`Go to slide ${dotIdx + 1}`}
-                aria-pressed={featureSlide === dotIdx}
-                onClick={() => setFeatureSlide(dotIdx)}
-                className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                className={`h-2 rounded-full transition-all duration-500 ${
                   featureSlide === dotIdx
                     ? 'w-7 bg-[#0052cc]'
-                    : 'w-2 bg-[#dfe1e6] hover:bg-[#505f79]'
+                    : 'w-2 bg-[#dfe1e6]'
                 }`}
               />
             ))}
