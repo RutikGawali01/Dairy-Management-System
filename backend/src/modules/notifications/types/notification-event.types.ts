@@ -16,3 +16,4 @@ export type NotificationPaymentMode =
   | "UPI"
   | "BANK_TRANSFER"
   | "CREDIT";
+

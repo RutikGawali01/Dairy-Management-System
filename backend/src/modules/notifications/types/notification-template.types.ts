@@ -51,3 +51,4 @@ export interface SmsSegmentAnalysis {
   exceedsSingleSegment: boolean;
   exceedsPreferredBudget: boolean;
 }
+

@@ -77,3 +77,4 @@ export function calculateSmsSegments(message: string): SmsSegmentAnalysis {
     exceedsPreferredBudget: segmentCount > preferredMaxSegments,
   };
 }
+

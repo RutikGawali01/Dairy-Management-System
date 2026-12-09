@@ -293,3 +293,4 @@ export const NOTIFICATION_PAYLOAD_SCHEMAS: {
   PAYMENT_REVERSED: paymentReversedPayloadSchema,
   DAILY_MILK_SUMMARY: dailyMilkSummaryPayloadSchema,
 };
+

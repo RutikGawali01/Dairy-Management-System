@@ -121,3 +121,4 @@ export type NotificationEventEnvelope<
     payload: NotificationPayloadMap[K];
   };
 }[E];
+

@@ -422,3 +422,4 @@ test("SMS segment calculator: GSM-7, extension chars, UCS-2, supplementary Unico
   assert.equal(emoji.characterCount, 12);
   assert.equal(emoji.segmentCount, 1);
 });
+
