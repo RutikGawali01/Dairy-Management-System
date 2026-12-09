@@ -3,6 +3,7 @@ import { assistantTranslations, type AssistantTranslations } from './modules/ass
 import { rateChartTranslations, type RateChartTranslations } from './modules/rateChart';
 import { billingTranslations, type BillingTranslations } from './modules/billing';
 import { settingsTranslations, type SettingsTranslations } from './modules/dashboardExtra';
+import { landingShowcaseTranslations, type LandingShowcaseTranslations } from './modules/landingShowcase';
 
 export type Language = 'en' | 'hi' | 'mr';
 
@@ -322,6 +323,7 @@ export interface Translations {
     rateChart: RateChartTranslations;
     billing: BillingTranslations;
     settings: SettingsTranslations;
+    landingShowcase: LandingShowcaseTranslations;
   }
 
 export const translations: Record<Language, Translations> = {
@@ -641,6 +643,7 @@ export const translations: Record<Language, Translations> = {
     rateChart: rateChartTranslations.en,
     billing: billingTranslations.en,
     settings: settingsTranslations.en,
+    landingShowcase: landingShowcaseTranslations.en,
   },
   hi: {
     nav: {
@@ -958,6 +961,7 @@ export const translations: Record<Language, Translations> = {
     rateChart: rateChartTranslations.hi,
     billing: billingTranslations.hi,
     settings: settingsTranslations.hi,
+    landingShowcase: landingShowcaseTranslations.hi,
   },
   mr: {
     nav: {
@@ -1275,5 +1279,6 @@ export const translations: Record<Language, Translations> = {
     rateChart: rateChartTranslations.mr,
     billing: billingTranslations.mr,
     settings: settingsTranslations.mr,
+    landingShowcase: landingShowcaseTranslations.mr,
   },
 };

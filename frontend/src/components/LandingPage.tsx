@@ -42,122 +42,6 @@ interface WorkflowStepItem {
   screenshotAlt: string;
 }
 
-const FEATURE_SOLUTIONS: FeatureSolutionItem[] = [
-  {
-    id: 'milk',
-    tag: 'Milk Collection',
-    title: 'Fast Shift-Based Milk Entry',
-    problem: 'Manual paper registers cause calculation mistakes, slow queues at the collection window, and disputed receipts.',
-    solution: 'Look up farmers by code, select Morning/Evening shift, enter Liters + FAT/SNF, and auto-calculate rate & total with full correction audit history.',
-    screenshot: '/screenshots/milk-desktop.png',
-    screenshotAlt: 'DairyFlow Milk Entry Registry showing shift collection, farmer code lookup, and rate calculation',
-    icon: Milk,
-  },
-  {
-    id: 'rates',
-    tag: 'Rate Slab Sheets',
-    title: 'Excel Matrix & Base + Differential Charts',
-    problem: 'Updating Cow and Buffalo FAT/SNF rate slabs across dozens of entries leads to pricing errors and under/over-payments.',
-    solution: 'Import Excel FAT/SNF matrices or configure Base + Differential formulas with live rate previews and clear Cow/Buffalo chart tabs.',
-    screenshot: '/screenshots/rates-desktop.png',
-    screenshotAlt: 'DairyFlow Rate Slab Sheets showing Cow and Buffalo FAT/SNF rate tables',
-    icon: FileSpreadsheet,
-  },
-  {
-    id: 'farmers',
-    tag: 'Farmer & Advances',
-    title: 'Farmer Accounts & Advance Ledger',
-    problem: 'Scattered notebooks make it hard to track farmer bank details, active status, and pending cash advances.',
-    solution: 'Keep every farmer profile, Cow/Buffalo preference, CSV export, and partial or full advance repayment balance in one searchable ledger.',
-    screenshot: '/screenshots/advances-desktop.png',
-    screenshotAlt: 'DairyFlow Advance Ledger showing farmer balances and repayment tracking',
-    icon: Users,
-  },
-  {
-    id: 'feed',
-    tag: 'Feed Inventory',
-    title: 'Dealer Purchases & Credit Feed Sales',
-    problem: 'Unrecorded feed bags issued on credit result in lost stock and forgotten deductions on billing day.',
-    solution: 'Track dealer stock batches, unit pricing, and farmer cash or credit feed sales with automatic stock checks.',
-    screenshot: '/screenshots/feed-desktop.png',
-    screenshotAlt: 'DairyFlow Feeds and Sales module showing inventory stock and farmer feed transactions',
-    icon: ShoppingBag,
-  },
-  {
-    id: 'billing',
-    tag: 'Billing & Settlement',
-    title: '10-Day Cycle Settlement Engine',
-    problem: 'Reconciling 10 days of milk, feed credit, and advances manually takes hours and risks double-deductions.',
-    solution: 'Preview exact gross milk value, feed-first and advance-second deductions, and carry-forward balances before atomic finalization.',
-    screenshot: '/screenshots/billing-desktop.png',
-    screenshotAlt: 'DairyFlow Settle Billing screen showing period breakdown, deductions, and net payable',
-    icon: CreditCard,
-  },
-  {
-    id: 'assistant',
-    tag: 'AI Voice & Chat',
-    title: 'Multilingual Dairy AI Assistant',
-    problem: 'Owners and operators struggle to dig through reports during busy hours or prefer Hindi/Marathi voice queries.',
-    solution: 'Ask questions by text or voice in English, Hindi, or Marathi with read-only dairy analytics, audio playback, and strict tenant isolation.',
-    screenshot: '/screenshots/assistant-desktop.png',
-    screenshotAlt: 'DairyFlow AI Assistant interface with multilingual chat and voice support',
-    icon: Bot,
-  },
-];
-
-const HOW_IT_WORKS_STEPS: WorkflowStepItem[] = [
-  {
-    step: '01',
-    title: 'Configure Rate Charts & Farmers',
-    subtitle: 'Set your pricing rules and farmer directory once.',
-    problemSolved: 'Eliminates manual rate lookup charts and missing farmer account details.',
-    points: [
-      'Upload Excel FAT/SNF rate matrices or use Base + Differential rules for Cow & Buffalo milk.',
-      'Add farmers with unique codes, contact numbers, and payment details.',
-      'Monitor overall dairy KPIs from the live Overview dashboard.',
-    ],
-    screenshot: '/screenshots/rates-desktop.png',
-    screenshotAlt: 'Step 1: DairyFlow Rate Slab Sheets configuration',
-  },
-  {
-    step: '02',
-    title: 'Record Daily Milk, Feed & Advances',
-    subtitle: 'Run Morning & Evening shifts in seconds per farmer.',
-    problemSolved: 'Replaces paper registers and prevents forgotten feed or cash advance slips.',
-    points: [
-      'Enter farmer code, Liters, FAT, and SNF for instant rate and amount calculation.',
-      'Issue cattle feed bags on cash or credit directly against farmer accounts.',
-      'Track cash advances and partial repayments transparently.',
-    ],
-    screenshot: '/screenshots/milk-desktop.png',
-    screenshotAlt: 'Step 2: DairyFlow Daily Milk Entry Registry',
-  },
-  {
-    step: '03',
-    title: 'Settle 10-Day Bills & Ask AI',
-    subtitle: 'Close cycles accurately and query insights anytime.',
-    problemSolved: 'Turns hours of manual settlement math into one verified click.',
-    points: [
-      'Generate bill previews with automatic feed-first and advance-second deductions.',
-      'Finalize settlements atomically with carry-forward balances and payment history.',
-      'Ask the AI Assistant in English, Hindi, or Marathi for instant dairy summaries.',
-    ],
-    screenshot: '/screenshots/billing-desktop.png',
-    screenshotAlt: 'Step 3: DairyFlow 10-Day Billing and Settlement screen',
-  },
-];
-
-const GALLERY_SCREENS = [
-  { id: 'overview', label: 'Overview', src: '/screenshots/overview-desktop.png', caption: 'Live dairy collection totals, FAT/SNF averages, and shift analytics.' },
-  { id: 'milk', label: 'Milk Entry', src: '/screenshots/milk-desktop.png', caption: 'Morning & Evening shift registry with instant FAT/SNF rate calculation.' },
-  { id: 'rates', label: 'Rate Charts', src: '/screenshots/rates-desktop.png', caption: 'Cow & Buffalo FAT/SNF slab matrices and differential rules.' },
-  { id: 'farmers', label: 'Farmers', src: '/screenshots/farmers-desktop.png', caption: 'Searchable farmer directory with codes, milk type, and balances.' },
-  { id: 'feed', label: 'Feed & Sales', src: '/screenshots/feed-desktop.png', caption: 'Dealer stock management and farmer credit feed sales.' },
-  { id: 'advances', label: 'Advances', src: '/screenshots/advances-desktop.png', caption: 'Cash advance ledger with repayment tracking.' },
-  { id: 'billing', label: 'Billing', src: '/screenshots/billing-desktop.png', caption: '10-day settlement preview, deductions, and finalized history.' },
-  { id: 'assistant', label: 'AI Assistant', src: '/screenshots/assistant-desktop.png', caption: 'Multilingual chat & voice assistant powered by read-only dairy tools.' },
-];
-
 export default function LandingPage() {
   const setView = useUIStore((state) => state.setView);
   const setAuthModal = useUIStore((state) => state.setAuthModal);
@@ -165,6 +49,122 @@ export default function LandingPage() {
   const logout = useAuthStore((state) => state.logout);
   const initialize = useAuthStore((state) => state.initialize);
   const { t } = useTranslation();
+
+  const featureSolutions: FeatureSolutionItem[] = [
+    {
+      id: 'milk',
+      tag: t('landingShowcase', 'milkTag'),
+      title: t('landingShowcase', 'milkTitle'),
+      problem: t('landingShowcase', 'milkProblem'),
+      solution: t('landingShowcase', 'milkSolution'),
+      screenshot: '/screenshots/milk-desktop.png',
+      screenshotAlt: t('landingShowcase', 'milkAlt'),
+      icon: Milk,
+    },
+    {
+      id: 'rates',
+      tag: t('landingShowcase', 'ratesTag'),
+      title: t('landingShowcase', 'ratesTitle'),
+      problem: t('landingShowcase', 'ratesProblem'),
+      solution: t('landingShowcase', 'ratesSolution'),
+      screenshot: '/screenshots/rates-desktop.png',
+      screenshotAlt: t('landingShowcase', 'ratesAlt'),
+      icon: FileSpreadsheet,
+    },
+    {
+      id: 'farmers',
+      tag: t('landingShowcase', 'farmersTag'),
+      title: t('landingShowcase', 'farmersTitle'),
+      problem: t('landingShowcase', 'farmersProblem'),
+      solution: t('landingShowcase', 'farmersSolution'),
+      screenshot: '/screenshots/advances-desktop.png',
+      screenshotAlt: t('landingShowcase', 'farmersAlt'),
+      icon: Users,
+    },
+    {
+      id: 'feed',
+      tag: t('landingShowcase', 'feedTag'),
+      title: t('landingShowcase', 'feedTitle'),
+      problem: t('landingShowcase', 'feedProblem'),
+      solution: t('landingShowcase', 'feedSolution'),
+      screenshot: '/screenshots/feed-desktop.png',
+      screenshotAlt: t('landingShowcase', 'feedAlt'),
+      icon: ShoppingBag,
+    },
+    {
+      id: 'billing',
+      tag: t('landingShowcase', 'billingTag'),
+      title: t('landingShowcase', 'billingTitle'),
+      problem: t('landingShowcase', 'billingProblem'),
+      solution: t('landingShowcase', 'billingSolution'),
+      screenshot: '/screenshots/billing-desktop.png',
+      screenshotAlt: t('landingShowcase', 'billingAlt'),
+      icon: CreditCard,
+    },
+    {
+      id: 'assistant',
+      tag: t('landingShowcase', 'assistantTag'),
+      title: t('landingShowcase', 'assistantTitle'),
+      problem: t('landingShowcase', 'assistantProblem'),
+      solution: t('landingShowcase', 'assistantSolution'),
+      screenshot: '/screenshots/assistant-desktop.png',
+      screenshotAlt: t('landingShowcase', 'assistantAlt'),
+      icon: Bot,
+    },
+  ];
+
+  const howItWorksSteps: WorkflowStepItem[] = [
+    {
+      step: '01',
+      title: t('landingShowcase', 'step1Title'),
+      subtitle: t('landingShowcase', 'step1Subtitle'),
+      problemSolved: t('landingShowcase', 'step1Problem'),
+      points: [
+        t('landingShowcase', 'step1Point1'),
+        t('landingShowcase', 'step1Point2'),
+        t('landingShowcase', 'step1Point3'),
+      ],
+      screenshot: '/screenshots/rates-desktop.png',
+      screenshotAlt: t('landingShowcase', 'step1Alt'),
+    },
+    {
+      step: '02',
+      title: t('landingShowcase', 'step2Title'),
+      subtitle: t('landingShowcase', 'step2Subtitle'),
+      problemSolved: t('landingShowcase', 'step2Problem'),
+      points: [
+        t('landingShowcase', 'step2Point1'),
+        t('landingShowcase', 'step2Point2'),
+        t('landingShowcase', 'step2Point3'),
+      ],
+      screenshot: '/screenshots/milk-desktop.png',
+      screenshotAlt: t('landingShowcase', 'step2Alt'),
+    },
+    {
+      step: '03',
+      title: t('landingShowcase', 'step3Title'),
+      subtitle: t('landingShowcase', 'step3Subtitle'),
+      problemSolved: t('landingShowcase', 'step3Problem'),
+      points: [
+        t('landingShowcase', 'step3Point1'),
+        t('landingShowcase', 'step3Point2'),
+        t('landingShowcase', 'step3Point3'),
+      ],
+      screenshot: '/screenshots/billing-desktop.png',
+      screenshotAlt: t('landingShowcase', 'step3Alt'),
+    },
+  ];
+
+  const galleryScreens = [
+    { id: 'overview', label: t('landingShowcase', 'screenOverviewLabel'), src: '/screenshots/overview-desktop.png', caption: t('landingShowcase', 'screenOverviewCaption') },
+    { id: 'milk', label: t('landingShowcase', 'screenMilkLabel'), src: '/screenshots/milk-desktop.png', caption: t('landingShowcase', 'screenMilkCaption') },
+    { id: 'rates', label: t('landingShowcase', 'screenRatesLabel'), src: '/screenshots/rates-desktop.png', caption: t('landingShowcase', 'screenRatesCaption') },
+    { id: 'farmers', label: t('landingShowcase', 'screenFarmersLabel'), src: '/screenshots/farmers-desktop.png', caption: t('landingShowcase', 'screenFarmersCaption') },
+    { id: 'feed', label: t('landingShowcase', 'screenFeedLabel'), src: '/screenshots/feed-desktop.png', caption: t('landingShowcase', 'screenFeedCaption') },
+    { id: 'advances', label: t('landingShowcase', 'screenAdvancesLabel'), src: '/screenshots/advances-desktop.png', caption: t('landingShowcase', 'screenAdvancesCaption') },
+    { id: 'billing', label: t('landingShowcase', 'screenBillingLabel'), src: '/screenshots/billing-desktop.png', caption: t('landingShowcase', 'screenBillingCaption') },
+    { id: 'assistant', label: t('landingShowcase', 'screenAssistantLabel'), src: '/screenshots/assistant-desktop.png', caption: t('landingShowcase', 'screenAssistantCaption') },
+  ];
 
   const [activeTab, setActiveTab] = useState<'collection' | 'farmers' | 'feed'>('collection');
   const [activeStep, setActiveStep] = useState(0);
@@ -261,7 +261,7 @@ export default function LandingPage() {
               <div className="relative w-40 md:w-56">
                 <input 
                   type="text" 
-                  aria-label="Search farmers in preview"
+                  aria-label={t('nav', 'searchFarmers')}
                   placeholder={t('nav', 'searchFarmers')} 
                   className="w-full bg-[#fafbfc] border border-[#dfe1e6] hover:border-gray-400 text-xs px-3 py-1.5 pl-8 rounded-lg focus:outline-none focus:border-brand-500 transition text-[#091e42] font-medium"
                 />
@@ -409,7 +409,7 @@ export default function LandingPage() {
             }}
             className="w-full sm:w-auto border border-[#dfe1e6] hover:bg-gray-50 text-[#091e42] font-semibold text-sm px-8 py-3.5 rounded-xl transition cursor-pointer"
           >
-            See How It Works
+            {t('landingShowcase', 'seeHowItWorks')}
           </button>
         </div>
 
@@ -424,15 +424,15 @@ export default function LandingPage() {
               <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
               <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-              <span className="ml-2 text-xs font-semibold text-[#505f79]">DairyFlow Owner Workspace — Live Overview</span>
+              <span className="ml-2 text-xs font-semibold text-[#505f79]">{t('landingShowcase', 'workspaceLiveOverview')}</span>
             </div>
             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-[#0747a6] bg-[#deebff] px-2.5 py-0.5 rounded-full">
-              <LayoutDashboard className="w-3 h-3" /> Real Production Dashboard
+              <LayoutDashboard className="w-3 h-3" /> {t('landingShowcase', 'realProductionDashboard')}
             </span>
           </div>
           <img
             src="/screenshots/overview-desktop.png"
-            alt="DairyFlow Overview Dashboard showing daily milk collection metrics, revenue summary, and quick actions"
+            alt={t('landingShowcase', 'heroPreviewAlt')}
             className="w-full h-auto block object-cover"
           />
         </div>
@@ -740,18 +740,18 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-14">
             <div className="inline-flex items-center gap-1.5 bg-[#deebff] text-[#0747a6] text-xs font-bold px-3 py-1 rounded-full mb-4">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0052cc]" /> Built for Indian Dairy Operations
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0052cc]" /> {t('landingShowcase', 'featuresBadge')}
             </div>
             <h2 className="text-3xl sm:text-4xl font-display font-bold text-[#091e42]">
-              Every Dairy Bottleneck, Solved in One Place
+              {t('landingShowcase', 'featuresTitle')}
             </h2>
             <p className="mt-4 text-sm sm:text-base text-[#505f79] font-medium">
-              See the exact operational problem each DairyFlow module eliminates — with real screens from the live workspace.
+              {t('landingShowcase', 'featuresSubtitle')}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {FEATURE_SOLUTIONS.map((item) => {
+            {featureSolutions.map((item) => {
               const Icon = item.icon;
               return (
                 <article
@@ -776,11 +776,11 @@ export default function LandingPage() {
                     <h3 className="text-lg font-bold text-[#091e42] font-display">{item.title}</h3>
                     <div className="space-y-2.5 text-xs leading-relaxed">
                       <div className="rounded-xl bg-rose-50/70 border border-rose-100 p-3">
-                        <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px] mb-1">Problem Solved</p>
+                        <p className="font-bold text-rose-800 uppercase tracking-wider text-[10px] mb-1">{t('landingShowcase', 'problemSolvedLabel')}</p>
                         <p className="text-[#42526e] font-medium">{item.problem}</p>
                       </div>
                       <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 p-3">
-                        <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px] mb-1">How DairyFlow Solves It</p>
+                        <p className="font-bold text-emerald-800 uppercase tracking-wider text-[10px] mb-1">{t('landingShowcase', 'howSolvesLabel')}</p>
                         <p className="text-[#091e42] font-medium">{item.solution}</p>
                       </div>
                     </div>
@@ -799,20 +799,20 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-12">
             <div className="inline-flex items-center gap-1.5 bg-[#deebff] text-[#0747a6] text-xs font-bold px-3 py-1 rounded-full mb-4">
-              <Sparkles className="w-3.5 h-3.5 text-[#0052cc]" /> 3-Step Dairy Workflow
+              <Sparkles className="w-3.5 h-3.5 text-[#0052cc]" /> {t('landingShowcase', 'workflowBadge')}
             </div>
             <h2 className="text-3xl sm:text-4xl font-display font-bold text-[#091e42]">
-              How DairyFlow Works From Morning Shift to Final Settlement
+              {t('landingShowcase', 'workflowTitle')}
             </h2>
             <p className="mt-4 text-sm sm:text-base text-[#505f79] font-medium">
-              Click any step below to inspect the exact workflow and live dashboard screen.
+              {t('landingShowcase', 'workflowSubtitle')}
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Steps List */}
             <div className="lg:col-span-5 space-y-4">
-              {HOW_IT_WORKS_STEPS.map((stepItem, idx) => {
+              {howItWorksSteps.map((stepItem, idx) => {
                 const isSelected = activeStep === idx;
                 return (
                   <button
@@ -840,7 +840,7 @@ export default function LandingPage() {
                         {isSelected && (
                           <div className="pt-2 space-y-2">
                             <p className="text-xs font-semibold text-[#0747a6]">
-                              Solves: {stepItem.problemSolved}
+                              {t('landingShowcase', 'solvesPrefix')} {stepItem.problemSolved}
                             </p>
                             <ul className="space-y-1.5">
                               {stepItem.points.map((pt) => (
@@ -863,13 +863,13 @@ export default function LandingPage() {
             <div className="lg:col-span-7 rounded-2xl border border-[#dfe1e6] bg-[#fafbfc] shadow-xl overflow-hidden">
               <div className="px-4 py-3 bg-white border-b border-[#dfe1e6] flex items-center justify-between">
                 <span className="text-xs font-bold text-[#091e42]">
-                  Step {HOW_IT_WORKS_STEPS[activeStep].step}: {HOW_IT_WORKS_STEPS[activeStep].title}
+                  {t('landingShowcase', 'stepLabel')} {howItWorksSteps[activeStep].step}: {howItWorksSteps[activeStep].title}
                 </span>
-                <span className="text-[11px] font-semibold text-[#505f79]">Actual Dashboard View</span>
+                <span className="text-[11px] font-semibold text-[#505f79]">{t('landingShowcase', 'actualDashboardView')}</span>
               </div>
               <img
-                src={HOW_IT_WORKS_STEPS[activeStep].screenshot}
-                alt={HOW_IT_WORKS_STEPS[activeStep].screenshotAlt}
+                src={howItWorksSteps[activeStep].screenshot}
+                alt={howItWorksSteps[activeStep].screenshotAlt}
                 className="w-full h-auto block object-cover"
               />
             </div>
@@ -880,14 +880,14 @@ export default function LandingPage() {
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
               <div>
                 <h3 className="text-xl font-display font-bold text-[#091e42]">
-                  Explore Every Dashboard Screen
+                  {t('landingShowcase', 'galleryTitle')}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#505f79] font-medium mt-1">
-                  {GALLERY_SCREENS[activeGallery].caption}
+                  {galleryScreens[activeGallery].caption}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {GALLERY_SCREENS.map((screen, index) => (
+                {galleryScreens.map((screen, index) => (
                   <button
                     key={screen.id}
                     type="button"
@@ -907,8 +907,8 @@ export default function LandingPage() {
 
             <div className="rounded-2xl border border-[#dfe1e6] bg-[#fafbfc] shadow-lg overflow-hidden">
               <img
-                src={GALLERY_SCREENS[activeGallery].src}
-                alt={`${GALLERY_SCREENS[activeGallery].label} dashboard screen`}
+                src={galleryScreens[activeGallery].src}
+                alt={`${galleryScreens[activeGallery].label} — ${t('landingShowcase', 'actualDashboardView')}`}
                 loading="lazy"
                 className="w-full h-auto block object-cover"
               />
@@ -972,9 +972,9 @@ export default function LandingPage() {
           {/* Bottom CTA */}
           <div className="mt-14 rounded-2xl bg-[#0052cc] text-white p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
             <div className="text-center md:text-left">
-              <h3 className="text-2xl font-display font-bold">Ready to digitize your dairy center?</h3>
+              <h3 className="text-2xl font-display font-bold">{t('landingShowcase', 'bottomCtaTitle')}</h3>
               <p className="text-sm text-blue-100 mt-1.5">
-                Start recording morning & evening milk shifts, feed sales, and 10-day settlements in minutes.
+                {t('landingShowcase', 'bottomCtaSubtitle')}
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
