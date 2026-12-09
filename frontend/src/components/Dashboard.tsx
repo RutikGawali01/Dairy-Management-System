@@ -2205,7 +2205,89 @@ export default function Dashboard() {
             </div>
 
             <div className="light-panel rounded-xl p-4 sm:p-6">
-              <div className="overflow-x-auto">
+              {/* Mobile Card View */}
+              <div className="md:hidden space-y-3">
+                {farmerStatus === 'loading' && filteredFarmers.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-gray-500">Loading...</div>
+                ) : filteredFarmers.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-gray-600">
+                    {searchQuery ? t('customer', 'noSearchResults') : t('customer', 'emptyState')}
+                  </div>
+                ) : paginateItems(filteredFarmers, farmersPage, farmersPageSize).map((f) => {
+                  const isFarmerActive = f.isActive !== false;
+                  return (
+                    <div
+                      key={f.id}
+                      className={`rounded-xl border border-[#dfe1e6] bg-[#fafbfc] p-3.5 space-y-3 ${!isFarmerActive ? 'opacity-65' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200 text-[10px]">
+                              #{f.code}
+                            </span>
+                            <span className="text-sm font-bold text-[#091e42] truncate">{f.name}</span>
+                          </div>
+                          <p className="text-[11px] text-gray-500 mt-0.5 truncate">
+                            {f.mobile}{f.address ? ` · ${f.address}` : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            isFarmerActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-red-50 text-red-700 border-red-200'
+                          }`}
+                        >
+                          {isFarmerActive ? t('common', 'active') : t('common', 'inactive')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 rounded-lg bg-white border border-gray-200 p-2.5 text-center">
+                        <div>
+                          <span className="block text-[9px] font-bold uppercase text-gray-500">
+                            {t('customer', 'tableMilkType')}
+                          </span>
+                          <span className="text-xs font-bold text-[#091e42]">{f.milkType}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[9px] font-bold uppercase text-gray-500">
+                            Advance Bal
+                          </span>
+                          <span className={`text-xs font-mono font-bold tabular-nums ${f.advanceBalance > 0 ? 'text-amber-700' : 'text-gray-600'}`}>
+                            ₹{(f.advanceBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleEditFarmerClick(f)}
+                          className="min-h-[36px] px-3 py-1.5 text-xs bg-blue-50 hover:bg-blue-100 text-[#0052cc] border border-blue-200 font-bold rounded-lg transition cursor-pointer"
+                        >
+                          {t('common', 'edit')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFarmer(f.id, isFarmerActive)}
+                          disabled={togglingFarmerId === f.id}
+                          className={`min-h-[36px] px-3 py-1.5 text-xs font-bold rounded-lg border transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                            isFarmerActive
+                              ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+                              : 'bg-green-50 hover:bg-green-100 text-green-700 border-green-200'
+                          }`}
+                        >
+                          {isFarmerActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full min-w-[700px] text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-gray-200 text-gray-600 font-semibold uppercase text-[10px]">
