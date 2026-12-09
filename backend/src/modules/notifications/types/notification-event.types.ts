@@ -10,10 +10,3 @@ export type {
 
 export type MilkShift = "MORNING" | "EVENING";
 
-export type NotificationPaymentMode =
-  | "CASH"
-  | "ONLINE"
-  | "UPI"
-  | "BANK_TRANSFER"
-  | "CREDIT";
-

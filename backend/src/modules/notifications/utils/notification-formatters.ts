@@ -3,7 +3,6 @@ import { getIstDateParts } from "../../rateChart/utils/dateUtils.js";
 import type {
   MilkShift,
   NotificationLanguage,
-  NotificationPaymentMode,
 } from "../types/notification-event.types.js";
 import type { DateInput, NumericInput } from "../types/notification-payload.types.js";
 
@@ -89,30 +88,6 @@ export function formatNotificationShift(
       return "संध्याकाळ";
     case "hi":
       return "शाम";
-  }
-}
-
-export function formatNotificationPaymentMode(
-  mode: NotificationPaymentMode,
-  language: NotificationLanguage
-): string {
-  switch (mode) {
-    case "UPI":
-      return "UPI";
-    case "CASH":
-      if (language === "mr") return "रोख";
-      if (language === "hi") return "नकद";
-      return "Cash";
-    case "ONLINE":
-      if (language === "mr" || language === "hi") return "ऑनलाइन";
-      return "Online";
-    case "BANK_TRANSFER":
-      if (language === "mr") return "बँक ट्रान्सफर";
-      if (language === "hi") return "बैंक ट्रांसफर";
-      return "Bank Transfer";
-    case "CREDIT":
-      if (language === "mr" || language === "hi") return "उधार";
-      return "Credit";
   }
 }
 

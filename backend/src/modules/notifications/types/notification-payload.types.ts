@@ -3,7 +3,6 @@ import type { NOTIFICATION_EVENTS } from "../constants/notification-events.js";
 import type {
   MilkShift,
   NotificationEvent,
-  NotificationPaymentMode,
 } from "./notification-event.types.js";
 
 export type NumericInput = number | string | Decimal;
@@ -76,21 +75,6 @@ export interface BillSettledPayload {
   netPayableAmount: NumericInput;
 }
 
-export interface PaymentRecordedPayload {
-  dairyName: string;
-  paymentAmount: NumericInput;
-  paymentMode: NotificationPaymentMode;
-  remainingPayableBalance: NumericInput;
-  paymentDate: DateInput;
-}
-
-export interface PaymentReversedPayload {
-  dairyName: string;
-  reversedAmount: NumericInput;
-  updatedOutstandingBalance: NumericInput;
-  reversalDate: DateInput;
-}
-
 export interface DailyMilkSummaryPayload {
   dairyName: string;
   summaryDate: DateInput;
@@ -108,8 +92,6 @@ export interface NotificationPayloadMap {
   [NOTIFICATION_EVENTS.ADVANCE_ISSUED]: AdvanceIssuedPayload;
   [NOTIFICATION_EVENTS.ADVANCE_REPAID]: AdvanceRepaidPayload;
   [NOTIFICATION_EVENTS.BILL_SETTLED]: BillSettledPayload;
-  [NOTIFICATION_EVENTS.PAYMENT_RECORDED]: PaymentRecordedPayload;
-  [NOTIFICATION_EVENTS.PAYMENT_REVERSED]: PaymentReversedPayload;
   [NOTIFICATION_EVENTS.DAILY_MILK_SUMMARY]: DailyMilkSummaryPayload;
 }
 

@@ -82,19 +82,6 @@ const SAMPLE_PAYLOADS: NotificationPayloadMap = {
     advanceDeduction: "500",
     netPayableAmount: "6800",
   },
-  [NOTIFICATION_EVENTS.PAYMENT_RECORDED]: {
-    dairyName: "Sai Dairy",
-    paymentAmount: "5000",
-    paymentMode: "UPI",
-    remainingPayableBalance: "1200",
-    paymentDate: "2026-12-08",
-  },
-  [NOTIFICATION_EVENTS.PAYMENT_REVERSED]: {
-    dairyName: "Sai Dairy",
-    reversedAmount: "5000",
-    updatedOutstandingBalance: "6200",
-    reversalDate: "2026-12-08",
-  },
   [NOTIFICATION_EVENTS.DAILY_MILK_SUMMARY]: {
     dairyName: "Sai Dairy",
     summaryDate: "2026-12-08",
@@ -105,9 +92,9 @@ const SAMPLE_PAYLOADS: NotificationPayloadMap = {
   },
 };
 
-test("Event registry: exactly 10 events, 3 languages, 30 unique template functions, exact priorities", () => {
-  assert.equal(SUPPORTED_NOTIFICATION_EVENTS.length, 10);
-  assert.equal(new Set(SUPPORTED_NOTIFICATION_EVENTS).size, 10);
+test("Event registry: 8 supported events, 3 languages, 24 unique template functions, exact priorities", () => {
+  assert.equal(SUPPORTED_NOTIFICATION_EVENTS.length, 8);
+  assert.equal(new Set(SUPPORTED_NOTIFICATION_EVENTS).size, 8);
   assert.equal(SUPPORTED_NOTIFICATION_LANGUAGES.length, 3);
 
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.MILK_COLLECTION_CREATED, "NORMAL");
@@ -117,8 +104,6 @@ test("Event registry: exactly 10 events, 3 languages, 30 unique template functio
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.ADVANCE_ISSUED, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.ADVANCE_REPAID, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.BILL_SETTLED, "HIGH");
-  assert.equal(NOTIFICATION_EVENT_PRIORITIES.PAYMENT_RECORDED, "HIGH");
-  assert.equal(NOTIFICATION_EVENT_PRIORITIES.PAYMENT_REVERSED, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.DAILY_MILK_SUMMARY, "NORMAL");
 
   const registeredFns = new Set<unknown>();
@@ -131,7 +116,7 @@ test("Event registry: exactly 10 events, 3 languages, 30 unique template functio
       registeredFns.add(fn);
     }
   }
-  assert.equal(registeredFns.size, 30);
+  assert.equal(registeredFns.size, 24);
 });
 
 test("All 30 event-language combinations render deterministically without placeholders", () => {
@@ -164,7 +149,7 @@ test("All 30 event-language combinations render deterministically without placeh
   }
 });
 
-test("English milk & payment templates match expected concise GSM-7 format", () => {
+test("English milk & bill settled templates match expected concise GSM-7 format", () => {
   const milk = renderNotification({
     event: NOTIFICATION_EVENTS.MILK_COLLECTION_CREATED,
     language: "en",
@@ -177,17 +162,17 @@ test("English milk & payment templates match expected concise GSM-7 format", () 
   assert.equal(milk.encoding, "GSM_7");
   assert.equal(milk.segmentCount, 1);
 
-  const payment = renderNotification({
-    event: NOTIFICATION_EVENTS.PAYMENT_RECORDED,
+  const bill = renderNotification({
+    event: NOTIFICATION_EVENTS.BILL_SETTLED,
     language: "en",
-    payload: SAMPLE_PAYLOADS.PAYMENT_RECORDED,
+    payload: SAMPLE_PAYLOADS.BILL_SETTLED,
   });
   assert.equal(
-    payment.message,
-    "Sai Dairy\nPayment: Rs.5000\nMode: UPI\nRemaining: Rs.1200\nDate: 08/12/26"
+    bill.message,
+    "Sai Dairy\nBill: 01/12/26-10/12/26\nMilk: Rs.8500\nFeed Ded: Rs.1200\nAdv Ded: Rs.500\nNet Payable: Rs.6800"
   );
-  assert.equal(payment.encoding, "GSM_7");
-  assert.equal(payment.segmentCount, 1);
+  assert.equal(bill.encoding, "GSM_7");
+  assert.equal(bill.segmentCount, 1);
 });
 
 test("Edge cases: FAT-only, zero balances, shift-only daily summary, payment modes, IST date, sanitization", () => {
@@ -262,24 +247,27 @@ test("Edge cases: FAT-only, zero balances, shift-only daily summary, payment mod
   assert.equal(sanitized.message.split("\n").length, 4);
   assert.ok(sanitized.message.startsWith("Sai Total: Rs.9999 Dairy\n"));
   assert.ok(sanitized.message.includes("Remaining Due: Rs.0"));
-
-  // Bank transfer & Cash payment modes in Marathi/Hindi
-  const mrBank = renderNotification({
-    event: NOTIFICATION_EVENTS.PAYMENT_RECORDED,
-    language: "mr",
-    payload: {
-      dairyName: "साई डेअरी",
-      paymentAmount: "2500",
-      paymentMode: "BANK_TRANSFER",
-      remainingPayableBalance: "0",
-      paymentDate: "2026-12-08",
-    },
-  });
-  assert.ok(mrBank.message.includes("बँक ट्रान्सफर"));
-  assert.ok(mrBank.message.includes("बाकी: रु.0"));
 });
 
-test("Validation rejects unsupported event/language, invalid numbers, invalid dates, missing SNF for FAT_SNF_BASED", () => {
+test("Validation rejects unsupported event/language (including removed payment events), invalid numbers, invalid dates, missing SNF", () => {
+  assert.throws(
+    () =>
+      renderNotification({
+        event: "PAYMENT_RECORDED" as NotificationEvent,
+        payload: {} as any,
+      }),
+    (err: any) => err.code === "UNSUPPORTED_NOTIFICATION_EVENT"
+  );
+
+  assert.throws(
+    () =>
+      renderNotification({
+        event: "PAYMENT_REVERSED" as NotificationEvent,
+        payload: {} as any,
+      }),
+    (err: any) => err.code === "UNSUPPORTED_NOTIFICATION_EVENT"
+  );
+
   assert.throws(
     () =>
       renderNotification({

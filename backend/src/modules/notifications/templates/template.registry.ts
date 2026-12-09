@@ -25,10 +25,6 @@ import {
   renderMilkCollectionReversedEn,
 } from "./en/milk.template.js";
 import {
-  renderPaymentRecordedEn,
-  renderPaymentReversedEn,
-} from "./en/payment.template.js";
-import {
   renderAdvanceIssuedHi,
   renderAdvanceRepaidHi,
 } from "./hi/advance.template.js";
@@ -41,10 +37,6 @@ import {
   renderMilkCollectionReversedHi,
 } from "./hi/milk.template.js";
 import {
-  renderPaymentRecordedHi,
-  renderPaymentReversedHi,
-} from "./hi/payment.template.js";
-import {
   renderAdvanceIssuedMr,
   renderAdvanceRepaidMr,
 } from "./mr/advance.template.js";
@@ -56,10 +48,6 @@ import {
   renderMilkCollectionCreatedMr,
   renderMilkCollectionReversedMr,
 } from "./mr/milk.template.js";
-import {
-  renderPaymentRecordedMr,
-  renderPaymentReversedMr,
-} from "./mr/payment.template.js";
 
 export const NOTIFICATION_TEMPLATE_REGISTRY: NotificationTemplateRegistry = {
   [NOTIFICATION_EVENTS.MILK_COLLECTION_CREATED]: {
@@ -96,16 +84,6 @@ export const NOTIFICATION_TEMPLATE_REGISTRY: NotificationTemplateRegistry = {
     en: renderBillSettledEn,
     mr: renderBillSettledMr,
     hi: renderBillSettledHi,
-  },
-  [NOTIFICATION_EVENTS.PAYMENT_RECORDED]: {
-    en: renderPaymentRecordedEn,
-    mr: renderPaymentRecordedMr,
-    hi: renderPaymentRecordedHi,
-  },
-  [NOTIFICATION_EVENTS.PAYMENT_REVERSED]: {
-    en: renderPaymentReversedEn,
-    mr: renderPaymentReversedMr,
-    hi: renderPaymentReversedHi,
   },
   [NOTIFICATION_EVENTS.DAILY_MILK_SUMMARY]: {
     en: renderDailyMilkSummaryEn,
