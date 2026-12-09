@@ -53,7 +53,7 @@ import {
   Info,
   HandCoins,
   History as HistoryIcon,
-  Menu,
+  LayoutGrid,
   X,
   Search,
   Settings,
@@ -153,8 +153,8 @@ export default function Dashboard() {
 
   const fetchError = adminError || farmerError || milkError || feedError || advError || profileError || billingError;
 
-  // Responsive sidebar drawer state
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  // Mobile/tablet "More" bottom-sheet navigation state
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   // Internal routing in Dashboard
   const [dbTab, setDbTab] = useState<'overview' | 'milk' | 'rates' | 'farmers' | 'feed' | 'billing' | 'advances' | 'assistant' | 'settings'>('overview');
@@ -696,6 +696,25 @@ export default function Dashboard() {
     { id: 'settings', label: t('dashboard', 'navSettings'), icon: Settings },
   ];
 
+  const primaryMobileTabIds = new Set(['milk', 'rates', 'feed', 'advances']);
+  const primaryMobileNavItems = [
+    navItems.find((i) => i.id === 'milk')!,
+    navItems.find((i) => i.id === 'rates')!,
+    navItems.find((i) => i.id === 'feed')!,
+    navItems.find((i) => i.id === 'advances')!,
+  ];
+  const moreMobileNavItems = navItems.filter((i) => !primaryMobileTabIds.has(i.id));
+  const isMoreTabActive = !primaryMobileTabIds.has(dbTab);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMoreMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMoreMenuOpen]);
+
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   const handleAddFarmerSubmit = async (e: React.FormEvent) => {
@@ -1204,83 +1223,17 @@ export default function Dashboard() {
         </div>
       </aside>
 
-      {/* ── MOBILE SIDEBAR DRAWER ── */}
-      {isSidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-[#091e42]/70 backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />
-          <aside className="relative w-72 h-full bg-[#091e42] flex-col justify-between p-5 text-white shadow-2xl z-10 flex">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between pb-3 border-b border-[#172b4d]">
-                <div className="flex items-center gap-2.5 font-display text-lg font-bold">
-                  <img
-                    src="/dairyflow-logo.png"
-                    alt="DairyFlow logo"
-                    className="w-8 h-8 rounded-lg shadow-md object-cover"
-                  />
-                  <span>Dairy<span className="text-blue-300">Flow</span></span>
-                </div>
-                <button onClick={() => setIsSidebarOpen(false)} className="p-1 rounded-lg text-gray-400 hover:text-white cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Dairy info */}
-              <div className="bg-[#172b4d] rounded-xl p-3 border border-blue-900/30">
-                <span className="text-[10px] text-blue-300 font-bold block uppercase tracking-wider">{t('dashboard', 'activeDairyHub')}</span>
-                <span className="text-sm font-bold block mt-0.5">{user?.dairyName || '—'}</span>
-                <span className="text-xs text-blue-200 block">{user?.village || '—'}, {user?.district || '—'}</span>
-              </div>
-
-              {/* Nav */}
-              <nav className="space-y-1">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = dbTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        setDbTab(item.id as any);
-                        setIsSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition cursor-pointer ${isActive ? 'bg-[#0052cc] text-white shadow-md' : 'text-blue-100 hover:text-white hover:bg-[#172b4d]'
-                        }`}
-                    >
-                      <Icon className="w-4 h-4" /> {item.label}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            {/* Footer */}
-            <div className="space-y-2 pt-4 border-t border-[#172b4d]">
-              <button onClick={() => { setIsSidebarOpen(false); setView('landing'); }} className="w-full flex items-center gap-3 px-3 py-2 text-xs text-blue-200 hover:text-white rounded-lg transition cursor-pointer">
-                <Home className="w-4 h-4" /> {t('dashboard', 'landingView')}
-              </button>
-              <button onClick={() => { setIsSidebarOpen(false); logout(); setView('landing'); }} className="w-full flex items-center gap-3 px-3 py-2 text-xs text-red-300 hover:text-red-100 hover:bg-red-950/20 rounded-lg transition cursor-pointer">
-                <LogOut className="w-4 h-4" /> {t('dashboard', 'logOut')}
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
-
       {/* ── RIGHT MAIN COLUMN (HEADER + DEDICATED SCROLLABLE CONTENT) ── */}
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden">
 
         {/* TOP FIXED HEADER */}
         <header className="shrink-0 bg-[#fafbfc] border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-4 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-[#091e42] transition cursor-pointer"
-              title="Open Navigation"
-              aria-label="Open navigation menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            <img
+              src="/dairyflow-logo.png"
+              alt="DairyFlow logo"
+              className="lg:hidden w-9 h-9 rounded-xl shadow-sm object-cover shrink-0"
+            />
             <div>
               <h1 className="text-xl sm:text-2xl font-bold font-display text-[#091e42]">
                 {dbTab === 'overview' && t('dashboard', 'navOverview')}
@@ -3791,11 +3744,12 @@ export default function Dashboard() {
           type="button"
           onClick={() => {
             setDbTab('assistant');
+            setIsMoreMenuOpen(false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           title={t('settings', 'askAiTitle')}
           aria-label={t('settings', 'askAiTitle')}
-          className="print:hidden fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 group flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-[#0052cc] to-[#2684ff] hover:from-[#0747a6] hover:to-[#0052cc] text-white shadow-lg shadow-blue-600/30 hover:shadow-xl hover:shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer ring-4 ring-white/80"
+          className="print:hidden fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-40 group flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-[#0052cc] to-[#2684ff] hover:from-[#0747a6] hover:to-[#0052cc] text-white shadow-lg shadow-blue-600/30 hover:shadow-xl hover:shadow-blue-600/40 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer ring-4 ring-white/80"
         >
           <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 group-hover:rotate-12 transition-transform duration-200" />
           <span className="text-[9px] sm:text-[10px] font-bold tracking-tight leading-none mt-0.5">
@@ -3803,6 +3757,151 @@ export default function Dashboard() {
           </span>
         </button>
       )}
+
+      {/* ══════════════════════════════════════════════════════════════
+          MOBILE & TABLET BOTTOM NAVIGATION BAR + "MORE" SHEET
+      ══════════════════════════════════════════════════════════════ */}
+      {isMoreMenuOpen && (
+        <div className="print:hidden fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
+          <div
+            className="fixed inset-0 bg-[#091e42]/50 backdrop-blur-xs"
+            onClick={() => setIsMoreMenuOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('common', 'more')}
+            className="relative z-10 bg-white rounded-t-3xl border-t border-[#dfe1e6] shadow-2xl p-5 pb-6 max-h-[82vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#dfe1e6]">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/dairyflow-logo.png"
+                  alt="DairyFlow logo"
+                  className="w-8 h-8 rounded-lg object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold text-[#091e42] leading-tight">
+                    {user?.dairyName || 'DairyFlow'}
+                  </p>
+                  <p className="text-[11px] text-[#505f79]">
+                    {user?.village || '—'}, {user?.district || '—'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t('common', 'close')}
+                onClick={() => setIsMoreMenuOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-gray-100 hover:bg-gray-200 text-[#091e42] transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {moreMobileNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = dbTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setDbTab(item.id as any);
+                      setIsMoreMenuOpen(false);
+                    }}
+                    className={`min-h-[48px] flex items-center gap-3 px-4 py-3 rounded-xl border text-sm font-semibold transition cursor-pointer text-left ${
+                      isActive
+                        ? 'bg-[#deebff] border-[#0052cc] text-[#0052cc]'
+                        : 'bg-[#fafbfc] border-[#dfe1e6] text-[#091e42] hover:bg-gray-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-[#dfe1e6] grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setView('landing');
+                }}
+                className="min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[#dfe1e6] text-xs font-semibold text-[#505f79] hover:bg-gray-50 transition cursor-pointer"
+              >
+                <Home className="w-4 h-4" />
+                {t('dashboard', 'landingView')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  logout();
+                  setView('landing');
+                }}
+                className="min-h-[44px] flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50/70 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                {t('dashboard', 'logOut')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav
+        aria-label="Mobile and tablet dashboard navigation"
+        className="print:hidden lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#dfe1e6] shadow-[0_-4px_20px_rgba(9,30,66,0.08)]"
+      >
+        <div className="grid grid-cols-5 items-stretch max-w-3xl mx-auto">
+          {primaryMobileNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = dbTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setDbTab(item.id as any);
+                  setIsMoreMenuOpen(false);
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-h-[58px] flex flex-col items-center justify-center gap-1 px-1 py-1.5 transition cursor-pointer ${
+                  isActive
+                    ? 'text-[#0052cc] font-bold bg-[#deebff]/45 border-t-2 border-t-[#0052cc]'
+                    : 'text-[#505f79] hover:text-[#091e42] font-medium'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="text-[10px] sm:text-[11px] leading-tight truncate max-w-full">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setIsMoreMenuOpen((prev) => !prev)}
+            aria-expanded={isMoreMenuOpen}
+            aria-haspopup="dialog"
+            className={`min-h-[58px] flex flex-col items-center justify-center gap-1 px-1 py-1.5 transition cursor-pointer ${
+              isMoreMenuOpen || isMoreTabActive
+                ? 'text-[#0052cc] font-bold bg-[#deebff]/45 border-t-2 border-t-[#0052cc]'
+                : 'text-[#505f79] hover:text-[#091e42] font-medium'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] sm:text-[11px] leading-tight truncate max-w-full">
+              {t('common', 'more')}
+            </span>
+          </button>
+        </div>
+      </nav>
 
     </div>
   </div>

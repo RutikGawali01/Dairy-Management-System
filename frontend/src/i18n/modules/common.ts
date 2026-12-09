@@ -42,6 +42,7 @@ export interface CommonTranslations {
   morning: string;
   evening: string;
   optional: string;
+  more: string;
   requiredFieldsError: string;
   unknownError: string;
 }
@@ -89,6 +90,7 @@ export const commonTranslations: Record<Language, CommonTranslations> = {
     morning: 'MORNING',
     evening: 'EVENING',
     optional: 'Optional',
+    more: 'More',
     requiredFieldsError: 'Please fill in all required fields.',
     unknownError: 'Unknown error',
   },
@@ -134,6 +136,7 @@ export const commonTranslations: Record<Language, CommonTranslations> = {
     morning: 'सुबह',
     evening: 'शाम',
     optional: 'वैकल्पिक',
+    more: 'अधिक',
     requiredFieldsError: 'कृपया सभी आवश्यक फ़ील्ड भरें।',
     unknownError: 'अज्ञात त्रुटि',
   },
@@ -179,6 +182,7 @@ export const commonTranslations: Record<Language, CommonTranslations> = {
     morning: 'सकाळ',
     evening: 'सायंकाळ',
     optional: 'ऐच्छिक',
+    more: 'अधिक',
     requiredFieldsError: 'कृपया सर्व आवश्यक माहिती भरा.',
     unknownError: 'अज्ञात त्रुटी',
   },
