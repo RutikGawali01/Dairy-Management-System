@@ -208,7 +208,7 @@ export default function LandingPage() {
                 <div className="w-9 h-9 rounded-xl bg-[#0052cc] flex items-center justify-center shadow-md">
                   <Milk className="w-5 h-5 text-white" />
                 </div>
-                <span>Lacto<span className="text-[#0065ff]">Flow</span></span>
+                <span>Dairy<span className="text-[#0065ff]">Flow</span></span>
               </a>
 
               {/* Desktop Nav Links */}
@@ -476,7 +476,7 @@ export default function LandingPage() {
               <div className="w-3 h-3 rounded-full bg-red-400" />
               <div className="w-3 h-3 rounded-full bg-yellow-400" />
               <div className="w-3 h-3 rounded-full bg-green-400" />
-              <span className="text-[10px] text-gray-400 font-mono ml-4">workspace://lactoflow-dashboard/client</span>
+              <span className="text-[10px] text-gray-400 font-mono ml-4">workspace://dairyflow-dashboard/client</span>
             </div>
             <div className="text-[10px] bg-[#deebff] text-[#0747a6] font-bold px-2 py-0.5 rounded border border-blue-100">
               {t('landing', 'liveMockup')}
