@@ -1158,11 +1158,13 @@ export default function Dashboard() {
       <aside className="hidden lg:flex w-64 h-full bg-[#091e42] flex-col justify-between p-4 shrink-0 text-white shadow-xl z-20">
         <div className="space-y-6">
           {/* Brand */}
-          <div className="flex items-center gap-2 font-display text-lg font-bold px-2 py-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-500 flex items-center justify-center shadow-md">
-              <Milk className="w-4 h-4 text-white" />
-            </div>
-            <span>Lacto<span className="text-blue-300">Flow</span></span>
+          <div className="flex items-center gap-2.5 font-display text-lg font-bold px-2 py-2">
+            <img
+              src="/dairyflow-logo.png"
+              alt="DairyFlow logo"
+              className="w-8 h-8 rounded-lg shadow-md object-cover"
+            />
+            <span>Dairy<span className="text-blue-300">Flow</span></span>
           </div>
 
           {/* Dairy info */}
@@ -1209,11 +1211,13 @@ export default function Dashboard() {
           <aside className="relative w-72 h-full bg-[#091e42] flex-col justify-between p-5 text-white shadow-2xl z-10 flex">
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-3 border-b border-[#172b4d]">
-                <div className="flex items-center gap-2 font-display text-lg font-bold">
-                  <div className="w-8 h-8 rounded-lg bg-blue-500 flex items-center justify-center shadow-md">
-                    <Milk className="w-4 h-4 text-white" />
-                  </div>
-                  <span>Lacto<span className="text-blue-300">Flow</span></span>
+                <div className="flex items-center gap-2.5 font-display text-lg font-bold">
+                  <img
+                    src="/dairyflow-logo.png"
+                    alt="DairyFlow logo"
+                    className="w-8 h-8 rounded-lg shadow-md object-cover"
+                  />
+                  <span>Dairy<span className="text-blue-300">Flow</span></span>
                 </div>
                 <button onClick={() => setIsSidebarOpen(false)} className="p-1 rounded-lg text-gray-400 hover:text-white cursor-pointer">
                   <X className="w-5 h-5" />

@@ -224,10 +224,12 @@ export default function LandingPage() {
             
             {/* Left Side: Logo & Main Navigation */}
             <div className="flex items-center gap-8">
-              <a href="#" className="flex items-center gap-2 text-[#091e42] font-display text-xl font-bold tracking-tight">
-                <div className="w-9 h-9 rounded-xl bg-[#0052cc] flex items-center justify-center shadow-md">
-                  <Milk className="w-5 h-5 text-white" />
-                </div>
+              <a href="#" className="flex items-center gap-2.5 text-[#091e42] font-display text-xl font-bold tracking-tight">
+                <img
+                  src="/dairyflow-logo.png"
+                  alt="DairyFlow logo"
+                  className="w-9 h-9 rounded-xl shadow-md object-cover"
+                />
                 <span>Dairy<span className="text-[#0065ff]">Flow</span></span>
               </a>
 
@@ -1071,9 +1073,11 @@ export default function LandingPage() {
       <footer className="bg-white border-t border-[#dfe1e6] py-12 text-center text-xs text-[#505f79] font-medium">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-[#0052cc] flex items-center justify-center">
-              <Milk className="w-3.5 h-3.5 text-white" />
-            </div>
+            <img
+              src="/dairyflow-logo.png"
+              alt="DairyFlow logo"
+              className="w-6 h-6 rounded-md object-cover"
+            />
             <span className="font-bold text-[#091e42]">{t('landing', 'footerBrand')}</span>
           </div>
           <p>© {new Date().getFullYear()} {t('landing', 'allRightsReserved')}</p>
