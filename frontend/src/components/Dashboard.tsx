@@ -1227,15 +1227,15 @@ export default function Dashboard() {
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden">
 
         {/* TOP FIXED HEADER */}
-        <header className="shrink-0 bg-[#fafbfc] border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-4 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div className="flex items-center gap-3">
+        <header className="shrink-0 bg-[#fafbfc] border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <img
               src="/dairyflow-logo.png"
               alt="DairyFlow logo"
               className="lg:hidden w-9 h-9 rounded-xl shadow-sm object-cover shrink-0"
             />
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold font-display text-[#091e42]">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-bold font-display text-[#091e42] truncate">
                 {dbTab === 'overview' && t('dashboard', 'navOverview')}
                 {dbTab === 'milk' && t('dashboard', 'navMilkRegistry')}
                 {dbTab === 'rates' && (t('dashboard', 'navRates') || 'Rate Charts')}
@@ -1246,19 +1246,13 @@ export default function Dashboard() {
                 {dbTab === 'assistant' && t('settings', 'navAssistant')}
                 {dbTab === 'settings' && t('dashboard', 'navSettings')}
               </h1>
-              <p className="text-xs text-gray-600 mt-0.5">
+              <p className="text-xs text-gray-600 mt-0.5 truncate">
                 {t('dashboard', 'loggedInAs')} <span className="font-semibold text-[#0052cc]">{user?.ownerName}</span> ({user?.mobile})
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="shrink-0 flex items-center">
             <LanguageSelector variant="light" />
-            <div className="text-right">
-              <span className="text-[10px] text-gray-600 font-bold block uppercase tracking-wider">{t('dashboard', 'pricingMode')}</span>
-              <span className="text-xs font-bold text-[#0052cc] bg-[#deebff] px-2.5 py-1 rounded">
-                {user?.collectionType?.replace(/_/g, ' ') || '—'}
-              </span>
-            </div>
           </div>
         </header>
 
