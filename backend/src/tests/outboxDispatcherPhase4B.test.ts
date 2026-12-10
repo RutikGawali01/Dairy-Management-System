@@ -44,6 +44,8 @@ const TEST_CONFIG: OutboxConfig = {
   retryBaseDelayMs: 1_000,
   retryMaxDelayMs: 8_000,
   redisOperationTimeoutMs: 3_000,
+  reconciliationIntervalMs: 60_000,
+  reconciliationBatchSize: 100,
 };
 
 const RUN_TAG = `p4b_${Date.now()}`;
@@ -299,6 +301,7 @@ test("Concurrency: two dispatchers claim disjoint batches via SKIP LOCKED with z
       enqueueCalls++;
       return realProducer.enqueue(data, timeoutMs);
     },
+    checkJobExists: (data, timeoutMs) => realProducer.checkJobExists(data, timeoutMs),
     close: () => realProducer.close(),
   };
 
@@ -376,6 +379,9 @@ test("Expired lease recovery, stale claim rejection, and no DB locks held during
         jobId: buildSmsNotificationJobId(data.notificationId),
         deduplicated: false,
       };
+    },
+    async checkJobExists(data) {
+      return { jobId: buildSmsNotificationJobId(data.notificationId), exists: false };
     },
     async close() {},
   };

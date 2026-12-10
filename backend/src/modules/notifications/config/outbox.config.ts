@@ -8,6 +8,8 @@ export interface OutboxConfig {
   retryBaseDelayMs: number;
   retryMaxDelayMs: number;
   redisOperationTimeoutMs: number;
+  reconciliationIntervalMs: number;
+  reconciliationBatchSize: number;
 }
 
 const outboxConfigSchema = z
@@ -19,6 +21,8 @@ const outboxConfigSchema = z
     retryBaseDelayMs: z.coerce.number().int().min(200).max(60_000),
     retryMaxDelayMs: z.coerce.number().int().min(1000).max(3_600_000),
     redisOperationTimeoutMs: z.coerce.number().int().min(500).max(30_000),
+    reconciliationIntervalMs: z.coerce.number().int().min(1000).max(3_600_000),
+    reconciliationBatchSize: z.coerce.number().int().min(1).max(500),
   })
   .superRefine((data, ctx) => {
     if (data.retryMaxDelayMs < data.retryBaseDelayMs) {
@@ -50,6 +54,8 @@ export function loadOutboxConfig(env: NodeJS.ProcessEnv = process.env): OutboxCo
     retryBaseDelayMs: env.OUTBOX_RETRY_BASE_DELAY_MS || 2000,
     retryMaxDelayMs: env.OUTBOX_RETRY_MAX_DELAY_MS || 60000,
     redisOperationTimeoutMs: env.OUTBOX_REDIS_OPERATION_TIMEOUT_MS || 5000,
+    reconciliationIntervalMs: env.OUTBOX_RECONCILIATION_INTERVAL_MS || 60000,
+    reconciliationBatchSize: env.OUTBOX_RECONCILIATION_BATCH_SIZE || 100,
   });
 
   if (!parsed.success) {

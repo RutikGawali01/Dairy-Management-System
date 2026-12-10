@@ -14,11 +14,20 @@ export interface EnqueueSmsNotificationResult {
   deduplicated: boolean;
 }
 
+export interface CheckJobExistsResult {
+  jobId: string;
+  exists: boolean;
+}
+
 export interface NotificationQueueProducer {
   enqueue(
     data: SmsNotificationJobData,
     timeoutMs?: number
   ): Promise<EnqueueSmsNotificationResult>;
+  checkJobExists(
+    data: SmsNotificationJobData,
+    timeoutMs?: number
+  ): Promise<CheckJobExistsResult>;
   close(): Promise<void>;
 }
 
@@ -131,6 +140,45 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
         jobId: String(added.id ?? jobId),
         deduplicated: false,
       };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async checkJobExists(
+    data: SmsNotificationJobData,
+    timeoutMs = 5000
+  ): Promise<CheckJobExistsResult> {
+    const jobId = buildSmsNotificationJobId(data.notificationId);
+    const queue = this.getQueue();
+
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const existing = await Promise.race([
+        queue.getJob(jobId),
+        new Promise<undefined>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis getJob timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
+          timer.unref();
+        }),
+      ]);
+
+      if (!existing) {
+        return { jobId, exists: false };
+      }
+
+      if (
+        existing.data?.notificationId !== data.notificationId ||
+        existing.data?.adminId !== data.adminId
+      ) {
+        throw new ApiError(409, "Existing queue job identity mismatch", {
+          code: "QUEUE_JOB_IDENTITY_MISMATCH",
+        });
+      }
+
+      return { jobId, exists: true };
     } finally {
       if (timer) clearTimeout(timer);
     }

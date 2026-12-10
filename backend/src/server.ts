@@ -16,6 +16,7 @@ import {
     disconnectRedis,
 } from "./config/redis.js";
 import { createOutboxDispatcher } from "./modules/notifications/services/outbox-dispatcher.service.js";
+import { createOutboxReconciliationService } from "./modules/notifications/services/outbox-reconciliation.service.js";
 
 const PORT =
     Number(process.env.PORT) || 5000;
@@ -54,10 +55,15 @@ const startServer = async () => {
         // INITIALIZE REDIS (bounded timeout, graceful fallback to in-memory cache)
         await connectRedis();
 
-        // INITIALIZE NOTIFICATION OUTBOX DISPATCHER (disabled by default)
+        // INITIALIZE NOTIFICATION OUTBOX DISPATCHER & RECONCILIATION (disabled by default)
         const { dispatcher: outboxDispatcher, producer: outboxProducer } =
             createOutboxDispatcher(prisma);
+        const outboxReconciler = createOutboxReconciliationService(
+            prisma,
+            outboxProducer
+        );
         outboxDispatcher.start();
+        outboxReconciler.start();
 
         // INITIALIZE HTTP SERVER (dual-stack :: accepts both IPv6 and IPv4 on Linux/Railway)
         logger.info("HTTP server initialization started", { port: PORT });
@@ -109,6 +115,7 @@ const startServer = async () => {
             server.close(async () => {
                 clearTimeout(forceTimer);
                 await outboxDispatcher.stop();
+                await outboxReconciler.stop();
                 await outboxProducer.close();
                 await prisma.$disconnect();
                 await disconnectRedis();
