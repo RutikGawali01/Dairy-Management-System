@@ -2,27 +2,44 @@ import { z } from "zod";
 import type { SmsConfig, SmsGatewayMode, SmsProviderType } from "../types/sms.types.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_DAILY_SEGMENT_LIMIT = 100;
 
-const enabledSmsEnvSchema = z
-  .object({
-    SMS_PROVIDER: z.enum(["android", "mock"]).default("android"),
-    SMS_GATEWAY_MODE: z.enum(["local", "cloud", "private"]).default("local"),
+const baseNumericAndProviderSchema = z.object({
+  SMS_PROVIDER: z.enum(["android", "mock"]).default("android"),
+  SMS_GATEWAY_MODE: z.enum(["local", "cloud", "private"]).default("local"),
+  SMS_GATEWAY_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000, "SMS_GATEWAY_TIMEOUT_MS must be at least 1000ms")
+    .max(60000, "SMS_GATEWAY_TIMEOUT_MS must not exceed 60000ms")
+    .default(DEFAULT_TIMEOUT_MS),
+  SMS_MAX_ATTEMPTS: z.coerce
+    .number()
+    .int()
+    .min(1, "SMS_MAX_ATTEMPTS must be at least 1")
+    .max(20, "SMS_MAX_ATTEMPTS must not exceed 20")
+    .default(DEFAULT_MAX_ATTEMPTS),
+  SMS_DAILY_SEGMENT_LIMIT: z.coerce
+    .number()
+    .int()
+    .min(1, "SMS_DAILY_SEGMENT_LIMIT must be at least 1")
+    .max(100_000, "SMS_DAILY_SEGMENT_LIMIT must not exceed 100000")
+    .default(DEFAULT_DAILY_SEGMENT_LIMIT),
+  SMS_GATEWAY_DEVICE_ID: z.string().trim().optional(),
+  SMS_GATEWAY_SIM_NUMBER: z.preprocess(
+    (val) => (val === "" || val === undefined ? undefined : Number(val)),
+    z.number().int().min(1).max(2).optional()
+  ),
+  SMS_WEBHOOK_SECRET: z.string().trim().optional(),
+  SMS_TEST_RECIPIENT: z.string().trim().optional(),
+});
+
+const enabledSmsEnvSchema = baseNumericAndProviderSchema
+  .extend({
     SMS_GATEWAY_BASE_URL: z.string().trim().optional(),
     SMS_GATEWAY_USERNAME: z.string().trim().optional(),
     SMS_GATEWAY_PASSWORD: z.string().optional(),
-    SMS_GATEWAY_TIMEOUT_MS: z.coerce
-      .number()
-      .int()
-      .min(1000, "SMS_GATEWAY_TIMEOUT_MS must be at least 1000ms")
-      .max(60000, "SMS_GATEWAY_TIMEOUT_MS must not exceed 60000ms")
-      .default(DEFAULT_TIMEOUT_MS),
-    SMS_GATEWAY_DEVICE_ID: z.string().trim().optional(),
-    SMS_GATEWAY_SIM_NUMBER: z.preprocess(
-      (val) => (val === "" || val === undefined ? undefined : Number(val)),
-      z.number().int().min(1).max(2).optional()
-    ),
-    SMS_GATEWAY_WEBHOOK_SECRET: z.string().trim().optional(),
-    SMS_TEST_RECIPIENT: z.string().trim().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.SMS_PROVIDER !== "android") {
@@ -79,49 +96,52 @@ function normalizeBaseUrl(url: string): string {
  */
 export function loadSmsConfig(env: NodeJS.ProcessEnv = process.env): SmsConfig {
   const enabled = parseBooleanFlag(env.SMS_ENABLED);
-  const rawTimeout = Number(env.SMS_GATEWAY_TIMEOUT_MS);
-  const timeoutMs =
-    Number.isFinite(rawTimeout) && rawTimeout >= 1000 && rawTimeout <= 60000
-      ? Math.floor(rawTimeout)
-      : DEFAULT_TIMEOUT_MS;
+  const webhookSecretInput =
+    env.SMS_WEBHOOK_SECRET?.trim() || env.SMS_GATEWAY_WEBHOOK_SECRET?.trim() || undefined;
 
-  const rawSim = env.SMS_GATEWAY_SIM_NUMBER ? Number(env.SMS_GATEWAY_SIM_NUMBER) : undefined;
-  const simNumber = rawSim === 1 || rawSim === 2 ? rawSim : undefined;
-
-  const modeRaw = (env.SMS_GATEWAY_MODE || "local").trim().toLowerCase();
-  const mode: SmsGatewayMode =
-    modeRaw === "cloud" || modeRaw === "private" ? modeRaw : "local";
-
-  const providerRaw = (env.SMS_PROVIDER || "android").trim().toLowerCase();
-  const provider: SmsProviderType = providerRaw === "mock" ? "mock" : "android";
+  const commonInput = {
+    SMS_PROVIDER: env.SMS_PROVIDER?.trim().toLowerCase() || "android",
+    SMS_GATEWAY_MODE: env.SMS_GATEWAY_MODE?.trim().toLowerCase() || "local",
+    SMS_GATEWAY_TIMEOUT_MS: env.SMS_GATEWAY_TIMEOUT_MS || DEFAULT_TIMEOUT_MS,
+    SMS_MAX_ATTEMPTS: env.SMS_MAX_ATTEMPTS || env.SMS_QUEUE_ATTEMPTS || DEFAULT_MAX_ATTEMPTS,
+    SMS_DAILY_SEGMENT_LIMIT: env.SMS_DAILY_SEGMENT_LIMIT || DEFAULT_DAILY_SEGMENT_LIMIT,
+    SMS_GATEWAY_DEVICE_ID: env.SMS_GATEWAY_DEVICE_ID,
+    SMS_GATEWAY_SIM_NUMBER: env.SMS_GATEWAY_SIM_NUMBER,
+    SMS_WEBHOOK_SECRET: webhookSecretInput,
+    SMS_TEST_RECIPIENT: env.SMS_TEST_RECIPIENT,
+  };
 
   if (!enabled) {
+    const parsedDisabled = baseNumericAndProviderSchema.safeParse(commonInput);
+    if (!parsedDisabled.success) {
+      const details = parsedDisabled.error.issues
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ");
+      throw new Error(`Invalid SMS configuration: ${details}`);
+    }
+
     return {
       enabled: false,
-      provider,
-      mode,
+      provider: parsedDisabled.data.SMS_PROVIDER,
+      mode: parsedDisabled.data.SMS_GATEWAY_MODE,
       baseUrl: env.SMS_GATEWAY_BASE_URL ? normalizeBaseUrl(env.SMS_GATEWAY_BASE_URL.trim()) : "",
       username: env.SMS_GATEWAY_USERNAME?.trim() || "",
       password: env.SMS_GATEWAY_PASSWORD || "",
-      timeoutMs,
-      deviceId: env.SMS_GATEWAY_DEVICE_ID?.trim() || undefined,
-      simNumber,
-      webhookSecret: env.SMS_GATEWAY_WEBHOOK_SECRET?.trim() || undefined,
-      testRecipient: env.SMS_TEST_RECIPIENT?.trim() || undefined,
+      timeoutMs: parsedDisabled.data.SMS_GATEWAY_TIMEOUT_MS,
+      deviceId: parsedDisabled.data.SMS_GATEWAY_DEVICE_ID || undefined,
+      simNumber: parsedDisabled.data.SMS_GATEWAY_SIM_NUMBER,
+      webhookSecret: parsedDisabled.data.SMS_WEBHOOK_SECRET || undefined,
+      testRecipient: parsedDisabled.data.SMS_TEST_RECIPIENT || undefined,
+      maxAttempts: parsedDisabled.data.SMS_MAX_ATTEMPTS,
+      dailySegmentLimit: parsedDisabled.data.SMS_DAILY_SEGMENT_LIMIT,
     };
   }
 
   const parsed = enabledSmsEnvSchema.safeParse({
-    SMS_PROVIDER: env.SMS_PROVIDER?.trim() || "android",
-    SMS_GATEWAY_MODE: env.SMS_GATEWAY_MODE?.trim() || "local",
+    ...commonInput,
     SMS_GATEWAY_BASE_URL: env.SMS_GATEWAY_BASE_URL,
     SMS_GATEWAY_USERNAME: env.SMS_GATEWAY_USERNAME,
     SMS_GATEWAY_PASSWORD: env.SMS_GATEWAY_PASSWORD,
-    SMS_GATEWAY_TIMEOUT_MS: env.SMS_GATEWAY_TIMEOUT_MS || DEFAULT_TIMEOUT_MS,
-    SMS_GATEWAY_DEVICE_ID: env.SMS_GATEWAY_DEVICE_ID,
-    SMS_GATEWAY_SIM_NUMBER: env.SMS_GATEWAY_SIM_NUMBER,
-    SMS_GATEWAY_WEBHOOK_SECRET: env.SMS_GATEWAY_WEBHOOK_SECRET,
-    SMS_TEST_RECIPIENT: env.SMS_TEST_RECIPIENT,
   });
 
   if (!parsed.success) {
@@ -157,8 +177,10 @@ export function loadSmsConfig(env: NodeJS.ProcessEnv = process.env): SmsConfig {
     timeoutMs: parsed.data.SMS_GATEWAY_TIMEOUT_MS,
     deviceId: parsed.data.SMS_GATEWAY_DEVICE_ID || undefined,
     simNumber: parsed.data.SMS_GATEWAY_SIM_NUMBER,
-    webhookSecret: parsed.data.SMS_GATEWAY_WEBHOOK_SECRET || undefined,
+    webhookSecret: parsed.data.SMS_WEBHOOK_SECRET || undefined,
     testRecipient: parsed.data.SMS_TEST_RECIPIENT || undefined,
+    maxAttempts: parsed.data.SMS_MAX_ATTEMPTS,
+    dailySegmentLimit: parsed.data.SMS_DAILY_SEGMENT_LIMIT,
   };
 }
 

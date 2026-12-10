@@ -33,7 +33,7 @@ export function loadSmsQueueConfig(
   env: NodeJS.ProcessEnv = process.env
 ): SmsQueueConfig {
   const parsed = smsQueueConfigSchema.safeParse({
-    dispatchAttempts: env.SMS_QUEUE_ATTEMPTS || 5,
+    dispatchAttempts: env.SMS_MAX_ATTEMPTS || env.SMS_QUEUE_ATTEMPTS || 5,
     dispatchBackoffDelayMs: env.SMS_QUEUE_BACKOFF_DELAY_MS || 60_000,
     removeOnCompleteAgeSec: env.SMS_QUEUE_REMOVE_ON_COMPLETE_AGE_SEC || 86_400,
     removeOnCompleteCount: env.SMS_QUEUE_REMOVE_ON_COMPLETE_COUNT || 10_000,

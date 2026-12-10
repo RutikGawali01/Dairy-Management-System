@@ -41,6 +41,39 @@ export interface SmsQuotaChecker {
   }>;
 }
 
+export class DatabaseSmsDailyQuotaChecker implements SmsQuotaChecker {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly dailySegmentLimit: number = 100
+  ) {}
+
+  async hasRemainingQuota(input: SmsQuotaCheckInput): Promise<{
+    allowed: boolean;
+    reason?: string;
+  }> {
+    const usage = await this.prisma.smsUsage.findUnique({
+      where: {
+        adminId_gatewayDeviceId_usageDate: {
+          adminId: input.adminId,
+          gatewayDeviceId: input.gatewayDeviceId,
+          usageDate: input.usageDate,
+        },
+      },
+      select: { segmentCount: true },
+    });
+
+    const usedSegments = usage?.segmentCount ?? 0;
+    if (usedSegments + input.requiredSegments > this.dailySegmentLimit) {
+      return {
+        allowed: false,
+        reason: `Daily SMS segment limit exceeded (${usedSegments} + ${input.requiredSegments} > ${this.dailySegmentLimit})`,
+      };
+    }
+
+    return { allowed: true };
+  }
+}
+
 export interface SmsWorkerConfig {
   enabled: boolean;
   concurrency: number;
@@ -51,12 +84,18 @@ export function loadSmsWorkerConfig(
   env: NodeJS.ProcessEnv = process.env
 ): SmsWorkerConfig {
   const enabled = env.SMS_WORKER_ENABLED?.trim().toLowerCase() === "true";
-  const rawConc = Number(env.SMS_WORKER_CONCURRENCY || 1);
-  const concurrency =
-    Number.isInteger(rawConc) && rawConc >= 1 && rawConc <= 50 ? rawConc : 1;
+  const rawConc =
+    env.SMS_WORKER_CONCURRENCY === undefined || env.SMS_WORKER_CONCURRENCY.trim() === ""
+      ? 1
+      : Number(env.SMS_WORKER_CONCURRENCY);
+  if (!Number.isInteger(rawConc) || rawConc < 1 || rawConc > 50) {
+    throw new Error(
+      "Invalid SMS worker configuration: SMS_WORKER_CONCURRENCY must be an integer between 1 and 50"
+    );
+  }
   return {
     enabled,
-    concurrency,
+    concurrency: rawConc,
     redisUrl: resolveQueueRedisUrl(undefined, env),
   };
 }
@@ -143,7 +182,12 @@ export class SmsDispatchWorkerService {
     this.smsConfig = params.smsConfig ?? loadSmsConfig();
     this.provider = params.provider ?? createSmsProvider(this.smsConfig);
     this.workerConfig = params.workerConfig ?? loadSmsWorkerConfig();
-    this.quotaChecker = params.quotaChecker;
+    this.quotaChecker =
+      params.quotaChecker ??
+      new DatabaseSmsDailyQuotaChecker(
+        this.prisma,
+        this.smsConfig.dailySegmentLimit ?? 100
+      );
   }
 
   start(): void {

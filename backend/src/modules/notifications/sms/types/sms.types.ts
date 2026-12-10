@@ -43,6 +43,8 @@ export interface SmsConfig {
   simNumber?: number;
   webhookSecret?: string;
   testRecipient?: string;
+  maxAttempts?: number;
+  dailySegmentLimit?: number;
 }
 
 export interface SendSmsInput {
