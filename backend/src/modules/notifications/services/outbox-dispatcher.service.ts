@@ -142,7 +142,8 @@ export class OutboxDispatcherService {
             adminId: item.adminId,
             correlationId: buildSmsCorrelationId(item.notificationId),
           },
-          this.config.redisOperationTimeoutMs
+          this.config.redisOperationTimeoutMs,
+          { replaceTerminalJob: true }
         );
 
         const acked = await this.markPublished(item);

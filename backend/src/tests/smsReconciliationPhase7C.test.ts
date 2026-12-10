@@ -16,6 +16,7 @@ import {
 } from "../modules/notifications/queues/sms-notification.queue.js";
 import { loadSmsConfig } from "../modules/notifications/sms/config/sms.config.js";
 import { SmsError } from "../modules/notifications/sms/errors/sms.errors.js";
+import { AndroidSmsProvider } from "../modules/notifications/sms/providers/android-sms.provider.js";
 import { MockSmsProvider } from "../modules/notifications/sms/providers/mock-sms.provider.js";
 import { SmsDispatchWorkerService } from "../modules/notifications/workers/sms-dispatch.worker.js";
 import { SmsReconciliationWorkerService } from "../modules/notifications/workers/sms-reconciliation.worker.js";
@@ -31,6 +32,59 @@ const prisma = new PrismaClient({
 
 after(async () => {
   await prisma.$disconnect();
+});
+
+test("Phase 7 verification: HTTP 502 and 504 on submission classify as RECONCILE_REQUIRED while 503 stays RETRYABLE", async () => {
+  const cfg = loadSmsConfig({
+    SMS_ENABLED: "true",
+    SMS_PROVIDER: "android",
+    SMS_GATEWAY_MODE: "cloud",
+    SMS_GATEWAY_BASE_URL: "https://api.sms-gate.app",
+    SMS_GATEWAY_USERNAME: "u",
+    SMS_GATEWAY_PASSWORD: "p",
+  });
+
+  const makeHttpProvider = (status: number) =>
+    new AndroidSmsProvider(cfg, async () =>
+      ({
+        ok: false,
+        status,
+        headers: new Headers(),
+        text: async () => JSON.stringify({ message: `HTTP ${status}` }),
+      } as unknown as Response)
+    );
+
+  for (const ambiguousStatus of [502, 504]) {
+    await assert.rejects(
+      () =>
+        makeHttpProvider(ambiguousStatus).send({
+          to: "+919876543210",
+          message: "Test",
+          withDeliveryReport: true,
+          encoding: "GSM-7",
+          segments: 1,
+        }),
+      (err: unknown) =>
+        err instanceof SmsError &&
+        err.classification === "RECONCILE_REQUIRED" &&
+        err.retryable === false
+    );
+  }
+
+  await assert.rejects(
+    () =>
+      makeHttpProvider(503).send({
+        to: "+919876543210",
+        message: "Test",
+        withDeliveryReport: true,
+        encoding: "GSM-7",
+        segments: 1,
+      }),
+    (err: unknown) =>
+      err instanceof SmsError &&
+      err.category === "GATEWAY_UNAVAILABLE" &&
+      err.classification === "RETRYABLE"
+  );
 });
 
 test("Phase 7C: timeout after gateway acceptance, crash recovery, reconciliation to ACCEPTED/SENT/DELIVERED, and concurrency/tenant safety", async () => {

@@ -168,7 +168,8 @@ export class AndroidSmsProvider implements SmsProvider {
     status: number,
     bodyText: string,
     parsed?: any,
-    retryAfterHeader?: string | null
+    retryAfterHeader?: string | null,
+    isSubmission = false
   ): SmsError {
     const detail =
       (typeof parsed?.message === "string" && parsed.message) ||
@@ -218,6 +219,17 @@ export class AndroidSmsProvider implements SmsProvider {
         category,
         providerCode,
       });
+    }
+
+    if (isSubmission && (status === 502 || status === 504)) {
+      return new SmsError(
+        status,
+        `Ambiguous gateway response (HTTP ${status}); reconciliation required before retry`,
+        {
+          category: status === 504 ? "REQUEST_TIMEOUT" : "UNKNOWN_OUTCOME",
+          providerCode,
+        }
+      );
     }
 
     if (status === 502 || status === 503 || status === 504) {
@@ -280,7 +292,7 @@ export class AndroidSmsProvider implements SmsProvider {
 
     if (!response.ok) {
       const retryAfter = response.headers?.get?.("retry-after");
-      throw this.mapHttpError(response.status, rawText, parsed, retryAfter);
+      throw this.mapHttpError(response.status, rawText, parsed, retryAfter, true);
     }
 
     if (!parsed || typeof parsed.id !== "string" || !parsed.id.trim()) {
@@ -348,7 +360,7 @@ export class AndroidSmsProvider implements SmsProvider {
 
     if (!response.ok) {
       const retryAfter = response.headers?.get?.("retry-after");
-      throw this.mapHttpError(response.status, rawText, parsed, retryAfter);
+      throw this.mapHttpError(response.status, rawText, parsed, retryAfter, true);
     }
 
     if (!parsed || typeof parsed !== "object") {

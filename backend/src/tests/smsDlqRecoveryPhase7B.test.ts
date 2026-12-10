@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { Queue } from "bullmq";
+import { DelayedError, Queue, UnrecoverableError, Worker } from "bullmq";
 import {
   NotificationAttemptStatus,
   NotificationEventType,
@@ -399,6 +399,62 @@ test("DlqRecoveryService: tenant isolation, auth, consent, mobile snapshot, expi
       },
     } as any);
     assert.equal(staleDispatch.outcome, "SKIPPED_ALREADY_FINAL");
+
+    // 10. Real BullMQ failed job still in Redis is replaced on manual retry
+    await prisma.customerNotificationPreference.update({
+      where: { adminId_customerId: { adminId: adminA.id, customerId: farmerA.id } },
+      data: { smsConsent: true },
+    });
+    const dispatchQ = new Queue(SMS_QUEUE_NAMES.DISPATCH, {
+      connection: parseRedisConnectionOptions(TEST_REDIS_URL),
+    });
+    const nRealFailed = await makeDlqNotif("real_failed_redis");
+    const failedJobId = `sms-notification-${nRealFailed.id}`;
+    const existingOldJob = await dispatchQ.getJob(failedJobId);
+    if (existingOldJob) await existingOldJob.remove();
+
+    // Seed a real failed job in BullMQ Redis via a real Worker
+    let resolveFailed!: () => void;
+    const failedDone = new Promise<void>((r) => {
+      resolveFailed = r;
+    });
+    const failWorker = new Worker(
+      SMS_QUEUE_NAMES.DISPATCH,
+      async () => {
+        throw new UnrecoverableError("previous failure");
+      },
+      { connection: parseRedisConnectionOptions(TEST_REDIS_URL), concurrency: 1 }
+    );
+    failWorker.on("failed", (j) => {
+      if (j?.id === failedJobId) resolveFailed();
+    });
+
+    const addedOld = await dispatchQ.add(
+      "send-sms",
+      {
+        notificationId: nRealFailed.id,
+        adminId: adminA.id,
+        correlationId: buildSmsCorrelationId(nRealFailed.id),
+      },
+      { jobId: failedJobId, attempts: 1 }
+    );
+    await failedDone;
+    await failWorker.close();
+    assert.equal(await addedOld.getState(), "failed");
+
+    const retryReal = await service.retryFailedNotification({
+      adminId: adminA.id,
+      actorRole: "ADMIN",
+      notificationId: nRealFailed.id,
+    });
+    assert.equal(retryReal.queuedImmediately, true);
+    const replacedJob = await dispatchQ.getJob(failedJobId);
+    assert.ok(replacedJob);
+    const replacedState = await replacedJob.getState();
+    assert.ok(replacedState === "waiting" || replacedState === "active");
+    await replacedJob.remove().catch(() => {});
+    await dispatchQ.close();
+
   } finally {
     await producer.close();
     await prisma.notificationOutbox.deleteMany({ where: { adminId: adminA.id } });

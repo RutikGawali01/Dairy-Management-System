@@ -17,7 +17,9 @@ import {
 } from "./config/redis.js";
 import { createOutboxDispatcher } from "./modules/notifications/services/outbox-dispatcher.service.js";
 import { createOutboxReconciliationService } from "./modules/notifications/services/outbox-reconciliation.service.js";
+import { DlqRecoveryService } from "./modules/notifications/services/dlq-recovery.service.js";
 import { SmsDispatchWorkerService } from "./modules/notifications/workers/sms-dispatch.worker.js";
+import { SmsReconciliationWorkerService } from "./modules/notifications/workers/sms-reconciliation.worker.js";
 
 const PORT =
     Number(process.env.PORT) || 5000;
@@ -67,9 +69,38 @@ const startServer = async () => {
             prisma,
             producer: outboxProducer,
         });
+        const smsReconciliationWorker = new SmsReconciliationWorkerService({
+            prisma,
+            producer: outboxProducer,
+        });
+        const dlqRecoveryService = new DlqRecoveryService(prisma, outboxProducer);
         outboxDispatcher.start();
         outboxReconciler.start();
         smsDispatchWorker.start();
+        smsReconciliationWorker.start();
+
+        let recoveryTimer: NodeJS.Timeout | undefined;
+        let recoveryInFlight = false;
+        if (
+            process.env.SMS_WORKER_ENABLED?.trim().toLowerCase() === "true" ||
+            process.env.SMS_RECONCILIATION_WORKER_ENABLED?.trim().toLowerCase() === "true"
+        ) {
+            recoveryTimer = setInterval(async () => {
+                if (recoveryInFlight) return;
+                recoveryInFlight = true;
+                try {
+                    await dlqRecoveryService.reconcileMissingDeadLetterJobs(50);
+                    await smsReconciliationWorker.reconcileMissingReconciliationJobs(50);
+                } catch (err: any) {
+                    logger.warn("Periodic DLQ/reconciliation sync failed", {
+                        message: err?.message || String(err),
+                    });
+                } finally {
+                    recoveryInFlight = false;
+                }
+            }, 60_000);
+            recoveryTimer.unref();
+        }
 
         // INITIALIZE HTTP SERVER (dual-stack :: accepts both IPv6 and IPv4 on Linux/Railway)
         logger.info("HTTP server initialization started", { port: PORT });
@@ -120,9 +151,11 @@ const startServer = async () => {
 
             server.close(async () => {
                 clearTimeout(forceTimer);
+                if (recoveryTimer) clearInterval(recoveryTimer);
                 await outboxDispatcher.stop();
                 await outboxReconciler.stop();
                 await smsDispatchWorker.stop();
+                await smsReconciliationWorker.stop();
                 await outboxProducer.close();
                 await prisma.$disconnect();
                 await disconnectRedis();

@@ -58,10 +58,15 @@ export interface CheckJobExistsResult {
   exists: boolean;
 }
 
+export interface EnqueueOptions {
+  replaceTerminalJob?: boolean;
+}
+
 export interface NotificationQueueProducer {
   enqueue(
     data: EnqueueSmsNotificationInput,
-    timeoutMs?: number
+    timeoutMs?: number,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult>;
   checkJobExists(
     data: EnqueueSmsNotificationInput,
@@ -69,11 +74,13 @@ export interface NotificationQueueProducer {
   ): Promise<CheckJobExistsResult>;
   enqueueDeadLetter(
     data: FailedSmsJob | SmsJobData,
-    timeoutMs?: number
+    timeoutMs?: number,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult>;
   enqueueReconciliation(
     data: SmsJobData,
-    timeoutMs?: number
+    timeoutMs?: number,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult>;
   close(): Promise<void>;
 }
@@ -219,7 +226,8 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
 
   async enqueue(
     data: EnqueueSmsNotificationInput,
-    timeoutMs = 5000
+    timeoutMs = 5000,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult> {
     const jobId = buildSmsNotificationJobId(data.notificationId);
     const correlationId =
@@ -256,7 +264,16 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
             code: "QUEUE_JOB_IDENTITY_MISMATCH",
           });
         }
-        return { jobId, correlationId, deduplicated: true };
+        if (options?.replaceTerminalJob) {
+          const state = await existing.getState();
+          if (state === "failed" || state === "completed") {
+            await existing.remove();
+          } else {
+            return { jobId, correlationId, deduplicated: true };
+          }
+        } else {
+          return { jobId, correlationId, deduplicated: true };
+        }
       }
 
       const added = await Promise.race([
@@ -327,7 +344,8 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
     jobName: string,
     jobId: string,
     data: SmsJobData,
-    timeoutMs = 5000
+    timeoutMs = 5000,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult> {
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -344,11 +362,24 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
       if (timer) clearTimeout(timer);
 
       if (existing) {
-        return {
-          jobId,
-          correlationId: data.correlationId,
-          deduplicated: true,
-        };
+        if (options?.replaceTerminalJob) {
+          const state = await existing.getState();
+          if (state === "failed" || state === "completed") {
+            await existing.remove();
+          } else {
+            return {
+              jobId,
+              correlationId: data.correlationId,
+              deduplicated: true,
+            };
+          }
+        } else {
+          return {
+            jobId,
+            correlationId: data.correlationId,
+            deduplicated: true,
+          };
+        }
       }
 
       const added = await Promise.race([
@@ -374,7 +405,8 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
 
   async enqueueDeadLetter(
     data: FailedSmsJob | SmsJobData,
-    timeoutMs = 5000
+    timeoutMs = 5000,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult> {
     const jobId = buildDeadLetterJobId(data.notificationId);
     const correlationId = buildSmsCorrelationId(data.notificationId);
@@ -413,7 +445,16 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
       if (timer) clearTimeout(timer);
 
       if (existing) {
-        return { jobId, correlationId, deduplicated: true };
+        if (options?.replaceTerminalJob) {
+          const state = await existing.getState();
+          if (state === "failed" || state === "completed") {
+            await existing.remove();
+          } else {
+            return { jobId, correlationId, deduplicated: true };
+          }
+        } else {
+          return { jobId, correlationId, deduplicated: true };
+        }
       }
 
       const added = await Promise.race([
@@ -439,14 +480,16 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
 
   async enqueueReconciliation(
     data: SmsJobData,
-    timeoutMs = 5000
+    timeoutMs = 5000,
+    options?: EnqueueOptions
   ): Promise<EnqueueSmsNotificationResult> {
     return this.enqueueSecondary(
       this.getReconciliationQueue(),
       SMS_JOB_NAMES.RECONCILE_SMS,
       buildReconciliationJobId(data.notificationId),
       data,
-      timeoutMs
+      timeoutMs,
+      options
     );
   }
 

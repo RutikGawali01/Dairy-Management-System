@@ -182,14 +182,18 @@ export class DlqRecoveryService {
     let deduplicated = 0;
 
     for (const item of deadLetters) {
-      const res = await this.producer.enqueueDeadLetter({
-        notificationId: item.id,
-        adminId: item.adminId,
-        originalJobId: buildSmsNotificationJobId(item.id),
-        failureReason: sanitizeDlqFailureReason(item.lastErrorMessage ?? undefined),
-        totalAttempts: item.attemptCount,
-        failedAt: (item.failedAt ?? item.updatedAt).toISOString(),
-      });
+      const res = await this.producer.enqueueDeadLetter(
+        {
+          notificationId: item.id,
+          adminId: item.adminId,
+          originalJobId: buildSmsNotificationJobId(item.id),
+          failureReason: sanitizeDlqFailureReason(item.lastErrorMessage ?? undefined),
+          totalAttempts: item.attemptCount,
+          failedAt: (item.failedAt ?? item.updatedAt).toISOString(),
+        },
+        5000,
+        { replaceTerminalJob: true }
+      );
       if (res.deduplicated) {
         deduplicated += 1;
       } else {
@@ -370,11 +374,15 @@ export class DlqRecoveryService {
     let queuedImmediately = false;
     if (this.producer) {
       try {
-        await this.producer.enqueue({
-          notificationId: txResult.notificationId,
-          adminId,
-          correlationId: buildSmsCorrelationId(txResult.notificationId),
-        });
+        await this.producer.enqueue(
+          {
+            notificationId: txResult.notificationId,
+            adminId,
+            correlationId: buildSmsCorrelationId(txResult.notificationId),
+          },
+          5000,
+          { replaceTerminalJob: true }
+        );
         await this.prisma.$transaction(async (tx) => {
           await tx.notificationOutbox.update({
             where: { notificationId: txResult.notificationId },

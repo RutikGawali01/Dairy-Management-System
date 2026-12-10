@@ -138,11 +138,15 @@ export class SmsReconciliationWorkerService {
     let enqueued = 0;
     let deduplicated = 0;
     for (const row of rows) {
-      const res = await this.producer.enqueueReconciliation({
-        notificationId: row.id,
-        adminId: row.adminId,
-        correlationId: buildSmsCorrelationId(row.id),
-      });
+      const res = await this.producer.enqueueReconciliation(
+        {
+          notificationId: row.id,
+          adminId: row.adminId,
+          correlationId: buildSmsCorrelationId(row.id),
+        },
+        5000,
+        { replaceTerminalJob: true }
+      );
       if (res.deduplicated) deduplicated += 1;
       else enqueued += 1;
     }
