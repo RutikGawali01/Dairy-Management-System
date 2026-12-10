@@ -19,8 +19,10 @@ import {
 } from "../queues/notification-queues.config.js";
 import {
   BullMqSmsNotificationProducer,
+  buildSmsNotificationJobId,
   parseWorkerRedisConnectionOptions,
   resolveQueueRedisUrl,
+  sanitizeDlqFailureReason,
   type NotificationQueueProducer,
   type SmsJobData,
 } from "../queues/sms-notification.queue.js";
@@ -615,11 +617,22 @@ export class SmsDispatchWorkerService {
     }
 
     if (claimResult.action === "DLQ") {
-      await this.producer.enqueueDeadLetter({
-        notificationId,
-        adminId,
-        correlationId,
-      });
+      try {
+        await this.producer.enqueueDeadLetter({
+          notificationId,
+          adminId,
+          originalJobId: String(job.id || buildSmsNotificationJobId(notificationId)),
+          failureReason: sanitizeDlqFailureReason(claimResult.message),
+          totalAttempts: job.attemptsMade ?? 0,
+          failedAt: new Date().toISOString(),
+        });
+      } catch (dlqErr) {
+        logger.warn("DLQ enqueue failed after DB DEAD_LETTER persistence; recoverable via DB DLQ sync", {
+          notificationId,
+          adminId,
+          error: sanitizeErrorMessage(dlqErr),
+        });
+      }
       throw new UnrecoverableError(claimResult.message);
     }
 
@@ -645,15 +658,27 @@ export class SmsDispatchWorkerService {
       )?.maxAttempts ?? 3;
 
       if (claimResult.attemptNumber >= maxAttempts) {
+        const nowDlq = new Date();
         await this.prisma.notification.update({
           where: { id: notificationId },
-          data: { status: NotificationStatus.DEAD_LETTER, failedAt: new Date() },
+          data: { status: NotificationStatus.DEAD_LETTER, failedAt: nowDlq },
         });
-        await this.producer.enqueueDeadLetter({
-          notificationId,
-          adminId,
-          correlationId,
-        });
+        try {
+          await this.producer.enqueueDeadLetter({
+            notificationId,
+            adminId,
+            originalJobId: String(job.id || buildSmsNotificationJobId(notificationId)),
+            failureReason: sanitizeDlqFailureReason(claimResult.message),
+            totalAttempts: claimResult.attemptNumber,
+            failedAt: nowDlq.toISOString(),
+          });
+        } catch (dlqErr) {
+          logger.warn("DLQ enqueue failed after DB DEAD_LETTER persistence; recoverable via DB DLQ sync", {
+            notificationId,
+            adminId,
+            error: sanitizeErrorMessage(dlqErr),
+          });
+        }
         throw new UnrecoverableError(claimResult.message);
       }
 
@@ -888,11 +913,22 @@ export class SmsDispatchWorkerService {
           });
         });
 
-        await this.producer.enqueueDeadLetter({
-          notificationId,
-          adminId,
-          correlationId,
-        });
+        try {
+          await this.producer.enqueueDeadLetter({
+            notificationId,
+            adminId,
+            originalJobId: String(job.id || buildSmsNotificationJobId(notificationId)),
+            failureReason: sanitizeDlqFailureReason(errorMessage),
+            totalAttempts: claimResult.attemptNumber,
+            failedAt: completedAt.toISOString(),
+          });
+        } catch (dlqErr) {
+          logger.warn("DLQ enqueue failed after DB DEAD_LETTER persistence; recoverable via DB DLQ sync", {
+            notificationId,
+            adminId,
+            error: sanitizeErrorMessage(dlqErr),
+          });
+        }
 
         throw new UnrecoverableError(errorMessage);
       }

@@ -28,6 +28,11 @@ const AssistantScreen = lazy(() =>
     default: m.AssistantScreen,
   }))
 );
+const SmsFailuresScreen = lazy(() =>
+  import('../modules/notifications/components/SmsFailuresScreen').then((m) => ({
+    default: m.SmsFailuresScreen,
+  }))
+);
 import { useLiveRateCalculator } from '../modules/rateChart/hooks/useLiveRateCalculator';
 import { CalculationSnapshotModal } from './CalculationSnapshotModal';
 import LanguageSelector from './LanguageSelector';
@@ -156,7 +161,7 @@ export default function Dashboard() {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   // Internal routing in Dashboard
-  const [dbTab, setDbTab] = useState<'overview' | 'milk' | 'rates' | 'farmers' | 'feed' | 'billing' | 'advances' | 'assistant' | 'settings'>('overview');
+  const [dbTab, setDbTab] = useState<'overview' | 'milk' | 'rates' | 'farmers' | 'feed' | 'billing' | 'advances' | 'assistant' | 'smsFailures' | 'settings'>('overview');
 
   // Initial core bootstrap
   useEffect(() => {
@@ -692,6 +697,7 @@ export default function Dashboard() {
     { id: 'advances', label: t('dashboard', 'navAdvances'), icon: HandCoins },
     { id: 'billing', label: t('dashboard', 'navBilling'), icon: Coins },
     { id: 'assistant', label: t('settings', 'navAssistant'), icon: Sparkles },
+    { id: 'smsFailures', label: 'SMS Failures', icon: AlertTriangle },
     { id: 'settings', label: t('dashboard', 'navSettings'), icon: Settings },
   ];
 
@@ -1243,6 +1249,7 @@ export default function Dashboard() {
                 {dbTab === 'advances' && t('dashboard', 'navAdvances')}
                 {dbTab === 'billing' && t('dashboard', 'navBilling')}
                 {dbTab === 'assistant' && t('settings', 'navAssistant')}
+                {dbTab === 'smsFailures' && 'SMS Failures'}
                 {dbTab === 'settings' && t('dashboard', 'navSettings')}
               </h1>
               <p className="text-xs text-gray-600 mt-0.5 truncate">
@@ -3488,6 +3495,12 @@ export default function Dashboard() {
         {dbTab === 'assistant' && (
           <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading AI assistant...</div>}>
             <AssistantScreen />
+          </Suspense>
+        )}
+
+        {dbTab === 'smsFailures' && (
+          <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading SMS failure recovery...</div>}>
+            <SmsFailuresScreen />
           </Suspense>
         )}
 

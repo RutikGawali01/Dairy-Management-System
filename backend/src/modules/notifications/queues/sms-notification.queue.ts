@@ -19,7 +19,26 @@ export interface SmsJobData {
   correlationId: string;
 }
 
+export interface FailedSmsJob {
+  notificationId: string;
+  adminId: string;
+  originalJobId: string;
+  failureReason: string;
+  totalAttempts: number;
+  failedAt: string;
+}
+
 export type SmsNotificationJobData = SmsJobData;
+
+export function sanitizeDlqFailureReason(reason?: string): string {
+  if (!reason) return "SMS delivery failed";
+  return (
+    reason
+      .replace(/\+?\d[\d\s-]{6,}\d/g, "[REDACTED_PHONE]")
+      .trim()
+      .slice(0, 200) || "SMS delivery failed"
+  );
+}
 
 export interface EnqueueSmsNotificationInput {
   notificationId: string;
@@ -49,7 +68,7 @@ export interface NotificationQueueProducer {
     timeoutMs?: number
   ): Promise<CheckJobExistsResult>;
   enqueueDeadLetter(
-    data: SmsJobData,
+    data: FailedSmsJob | SmsJobData,
     timeoutMs?: number
   ): Promise<EnqueueSmsNotificationResult>;
   enqueueReconciliation(
@@ -354,16 +373,68 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
   }
 
   async enqueueDeadLetter(
-    data: SmsJobData,
+    data: FailedSmsJob | SmsJobData,
     timeoutMs = 5000
   ): Promise<EnqueueSmsNotificationResult> {
-    return this.enqueueSecondary(
-      this.getDeadLetterQueue(),
-      SMS_JOB_NAMES.DEAD_LETTER,
-      buildDeadLetterJobId(data.notificationId),
-      data,
-      timeoutMs
-    );
+    const jobId = buildDeadLetterJobId(data.notificationId);
+    const correlationId = buildSmsCorrelationId(data.notificationId);
+    const payload: FailedSmsJob =
+      "originalJobId" in data
+        ? {
+            notificationId: data.notificationId,
+            adminId: data.adminId,
+            originalJobId: data.originalJobId,
+            failureReason: sanitizeDlqFailureReason(data.failureReason),
+            totalAttempts: data.totalAttempts,
+            failedAt: data.failedAt,
+          }
+        : {
+            notificationId: data.notificationId,
+            adminId: data.adminId,
+            originalJobId: buildSmsNotificationJobId(data.notificationId),
+            failureReason: "SMS retries exhausted or permanent failure",
+            totalAttempts: 0,
+            failedAt: new Date().toISOString(),
+          };
+
+    const queue = this.getDeadLetterQueue();
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const existing = await Promise.race([
+        queue.getJob(jobId),
+        new Promise<undefined>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis getJob timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
+          timer.unref();
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+
+      if (existing) {
+        return { jobId, correlationId, deduplicated: true };
+      }
+
+      const added = await Promise.race([
+        queue.add(SMS_JOB_NAMES.DEAD_LETTER, payload as unknown as SmsJobData, { jobId }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis queue.add timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
+          timer.unref();
+        }),
+      ]);
+
+      return {
+        jobId: String(added.id ?? jobId),
+        correlationId,
+        deduplicated: false,
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   async enqueueReconciliation(

@@ -398,7 +398,7 @@ test("Expired lease recovery, stale claim rejection, and no DB locks held during
     async enqueueDeadLetter(data) {
       return {
         jobId: `dlq-sms-${data.notificationId}`,
-        correlationId: data.correlationId,
+        correlationId: "correlationId" in data ? data.correlationId : buildSmsCorrelationId(data.notificationId),
         deduplicated: false,
       };
     },
