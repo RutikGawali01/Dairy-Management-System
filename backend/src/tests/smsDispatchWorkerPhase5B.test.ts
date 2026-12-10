@@ -549,6 +549,7 @@ test("Failure classification: permanent -> DLQ, retryable up to maxAttempts=3 ->
       attemptNumber: 1,
       gatewayDeviceId: deviceId,
       status: NotificationAttemptStatus.STARTED,
+      startedAt: new Date(Date.now() - 60_000),
     },
   });
 

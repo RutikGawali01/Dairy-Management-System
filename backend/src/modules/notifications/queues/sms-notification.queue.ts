@@ -94,9 +94,19 @@ export function buildReconciliationJobId(notificationId: string): string {
   return `reconcile-sms-${notificationId.trim()}`;
 }
 
-export function parseRedisConnectionOptions(
-  redisUrl = process.env.REDIS_URL || "redis://127.0.0.1:6379"
-) {
+export function resolveQueueRedisUrl(
+  explicitUrl?: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return (
+    explicitUrl?.trim() ||
+    env.QUEUE_REDIS_URL?.trim() ||
+    env.REDIS_URL?.trim() ||
+    "redis://127.0.0.1:6379"
+  );
+}
+
+function parseBaseRedisUrl(redisUrl: string) {
   const parsed = new URL(redisUrl);
   const isTls = parsed.protocol === "rediss:";
   const dbPath = parsed.pathname?.replace("/", "");
@@ -109,12 +119,39 @@ export function parseRedisConnectionOptions(
     password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
     db: Number.isFinite(db) ? db : undefined,
     tls: isTls ? {} : undefined,
+    connectTimeout: 5000,
+  };
+}
+
+/**
+ * Producer Redis connection options: bounded fast-fail so Redis outages
+ * do not block business requests or outbox polling.
+ */
+export function parseProducerRedisConnectionOptions(redisUrl?: string) {
+  return {
+    ...parseBaseRedisUrl(resolveQueueRedisUrl(redisUrl)),
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
-    connectTimeout: 5000,
     lazyConnect: true,
   };
 }
+
+/**
+ * Worker Redis connection options: supports BullMQ blocking commands
+ * (maxRetriesPerRequest: null) and automatic reconnect recovery.
+ */
+export function parseWorkerRedisConnectionOptions(redisUrl?: string) {
+  return {
+    ...parseBaseRedisUrl(resolveQueueRedisUrl(redisUrl)),
+    maxRetriesPerRequest: null as null,
+    enableOfflineQueue: true,
+    retryStrategy(times: number) {
+      return Math.min(times * 1000, 30_000);
+    },
+  };
+}
+
+export const parseRedisConnectionOptions = parseProducerRedisConnectionOptions;
 
 export class BullMqSmsNotificationProducer implements NotificationQueueProducer {
   private dispatchQueue: Queue<SmsJobData> | null = null;
@@ -131,7 +168,7 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
   getDispatchQueue(): Queue<SmsJobData> {
     if (!this.dispatchQueue) {
       this.dispatchQueue = new Queue<SmsJobData>(SMS_QUEUE_NAMES.DISPATCH, {
-        connection: parseRedisConnectionOptions(this.redisUrl),
+        connection: parseProducerRedisConnectionOptions(this.redisUrl),
         defaultJobOptions: buildDispatchDefaultJobOptions(this.queueConfig),
       });
     }
@@ -141,7 +178,7 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
   getDeadLetterQueue(): Queue<SmsJobData> {
     if (!this.deadLetterQueue) {
       this.deadLetterQueue = new Queue<SmsJobData>(SMS_QUEUE_NAMES.DEAD_LETTER, {
-        connection: parseRedisConnectionOptions(this.redisUrl),
+        connection: parseProducerRedisConnectionOptions(this.redisUrl),
         defaultJobOptions: buildDeadLetterDefaultJobOptions(),
       });
     }
@@ -153,7 +190,7 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
       this.reconciliationQueue = new Queue<SmsJobData>(
         SMS_QUEUE_NAMES.RECONCILIATION,
         {
-          connection: parseRedisConnectionOptions(this.redisUrl),
+          connection: parseProducerRedisConnectionOptions(this.redisUrl),
           defaultJobOptions: buildReconciliationDefaultJobOptions(),
         }
       );

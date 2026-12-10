@@ -19,6 +19,7 @@ export function validateRequiredEnv(): void {
     nodeEnv: process.env.NODE_ENV || "development",
     portConfigured: Boolean(process.env.PORT),
     redisConfigured: Boolean(process.env.REDIS_URL?.trim()),
+    dedicatedQueueRedisConfigured: Boolean(process.env.QUEUE_REDIS_URL?.trim()),
     aiServiceConfigured: Boolean(process.env.AI_SERVICE_URL?.trim()),
     smsEnabled: smsConfig.enabled,
     smsProvider: smsConfig.provider,

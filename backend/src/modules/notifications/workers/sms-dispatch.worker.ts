@@ -14,7 +14,8 @@ import {
 } from "../queues/notification-queues.config.js";
 import {
   BullMqSmsNotificationProducer,
-  parseRedisConnectionOptions,
+  parseWorkerRedisConnectionOptions,
+  resolveQueueRedisUrl,
   type NotificationQueueProducer,
   type SmsJobData,
 } from "../queues/sms-notification.queue.js";
@@ -50,13 +51,13 @@ export function loadSmsWorkerConfig(
   env: NodeJS.ProcessEnv = process.env
 ): SmsWorkerConfig {
   const enabled = env.SMS_WORKER_ENABLED?.trim().toLowerCase() === "true";
-  const rawConc = Number(env.SMS_WORKER_CONCURRENCY || 5);
+  const rawConc = Number(env.SMS_WORKER_CONCURRENCY || 1);
   const concurrency =
-    Number.isInteger(rawConc) && rawConc >= 1 && rawConc <= 50 ? rawConc : 5;
+    Number.isInteger(rawConc) && rawConc >= 1 && rawConc <= 50 ? rawConc : 1;
   return {
     enabled,
     concurrency,
-    redisUrl: env.REDIS_URL,
+    redisUrl: resolveQueueRedisUrl(undefined, env),
   };
 }
 
@@ -154,7 +155,7 @@ export class SmsDispatchWorkerService {
       SMS_QUEUE_NAMES.DISPATCH,
       async (job) => this.processJob(job),
       {
-        connection: parseRedisConnectionOptions(this.workerConfig.redisUrl),
+        connection: parseWorkerRedisConnectionOptions(this.workerConfig.redisUrl),
         concurrency: this.workerConfig.concurrency,
       }
     );
@@ -206,6 +207,7 @@ export class SmsDispatchWorkerService {
       | { action: "RECONCILE" }
       | { action: "DLQ"; code: string; message: string }
       | { action: "RETRY"; code: string; message: string; attemptNumber: number }
+      | { action: "DEVICE_BUSY"; gatewayDeviceId: string }
       | {
           action: "DISPATCH";
           attemptId: string;
@@ -267,9 +269,10 @@ export class SmsDispatchWorkerService {
         return { action: "RECONCILE" };
       }
 
-      // 2. Crash recovery: if status is PROCESSING, a previous worker crashed mid-attempt
+      // 2. Crash recovery vs active concurrent worker:
+      // If status is PROCESSING, check whether an attempt is actively in flight or stalled/crashed.
       if (notif.status === NotificationStatus.PROCESSING) {
-        const crashedAttempt = await tx.notificationAttempt.findFirst({
+        const activeAttempt = await tx.notificationAttempt.findFirst({
           where: {
             notificationId,
             status: NotificationAttemptStatus.STARTED,
@@ -277,15 +280,25 @@ export class SmsDispatchWorkerService {
           },
           orderBy: { attemptNumber: "desc" },
         });
-        if (crashedAttempt) {
+
+        const activeWindowMs = this.smsConfig.timeoutMs + 10_000;
+        if (
+          activeAttempt &&
+          now.getTime() - activeAttempt.startedAt.getTime() <= activeWindowMs
+        ) {
+          // Another worker is actively dispatching this notification right now; do not corrupt its attempt
+          return { action: "SKIP", outcome: "SKIPPED_ALREADY_FINAL" };
+        }
+
+        if (activeAttempt) {
           await tx.notificationAttempt.update({
-            where: { id: crashedAttempt.id },
+            where: { id: activeAttempt.id },
             data: {
               status: NotificationAttemptStatus.UNKNOWN_OUTCOME,
               errorCode: "WORKER_CRASHED_DURING_DISPATCH",
               errorMessage: "Worker interrupted while attempt was in progress",
               completedAt: now,
-              durationMs: Math.max(0, now.getTime() - crashedAttempt.startedAt.getTime()),
+              durationMs: Math.max(0, now.getTime() - activeAttempt.startedAt.getTime()),
             },
           });
         }
@@ -412,7 +425,34 @@ export class SmsDispatchWorkerService {
         };
       }
 
-      // 7. Compute segment count for optional quota check & usage tracking
+      // 7. Enforce maximum concurrency of 1 active dispatch per gateway device across ALL worker instances
+      await tx.$queryRaw`
+        SELECT id FROM sms_gateway_devices
+        WHERE id = ${activeDevice.id}
+        FOR UPDATE
+      `;
+
+      const activeAttemptWindowStart = new Date(
+        now.getTime() - (this.smsConfig.timeoutMs + 10_000)
+      );
+      const inFlightOnDevice = await tx.notificationAttempt.findFirst({
+        where: {
+          gatewayDeviceId: activeDevice.id,
+          status: NotificationAttemptStatus.STARTED,
+          completedAt: null,
+          startedAt: { gt: activeAttemptWindowStart },
+        },
+        select: { id: true },
+      });
+
+      if (inFlightOnDevice) {
+        return {
+          action: "DEVICE_BUSY",
+          gatewayDeviceId: activeDevice.id,
+        };
+      }
+
+      // 8. Compute segment count for optional quota check & usage tracking
       const seg = calculateSmsSegments(notif.messageBody);
       if (this.quotaChecker) {
         const usageDate = getIstStartOfDay(now);
@@ -502,6 +542,12 @@ export class SmsDispatchWorkerService {
       return { outcome: claimResult.outcome, notificationId };
     }
 
+    if (claimResult.action === "DEVICE_BUSY") {
+      throw new SmsError(429, `Gateway device ${claimResult.gatewayDeviceId} is busy`, {
+        category: "RATE_LIMITED",
+      });
+    }
+
     if (claimResult.action === "RECONCILE") {
       await this.producer.enqueueReconciliation({
         notificationId,
@@ -585,15 +631,6 @@ export class SmsDispatchWorkerService {
       const usageDate = getIstStartOfDay(completedAt);
 
       await this.prisma.$transaction(async (tx) => {
-        await tx.notificationAttempt.update({
-          where: { id: claimResult.attemptId },
-          data: {
-            status: NotificationAttemptStatus.ACCEPTED,
-            completedAt,
-            durationMs,
-          },
-        });
-
         await tx.notification.update({
           where: { id: notificationId },
           data: {
@@ -602,6 +639,15 @@ export class SmsDispatchWorkerService {
             acceptedAt: completedAt,
             lastErrorCode: null,
             lastErrorMessage: null,
+          },
+        });
+
+        await tx.notificationAttempt.update({
+          where: { id: claimResult.attemptId },
+          data: {
+            status: NotificationAttemptStatus.ACCEPTED,
+            completedAt,
+            durationMs,
           },
         });
 
@@ -647,6 +693,15 @@ export class SmsDispatchWorkerService {
 
       if (classification === "RECONCILE_REQUIRED") {
         await this.prisma.$transaction(async (tx) => {
+          await tx.notification.update({
+            where: { id: notificationId },
+            data: {
+              status: NotificationStatus.UNKNOWN_OUTCOME,
+              lastErrorCode: errorCode,
+              lastErrorMessage: errorMessage,
+            },
+          });
+
           await tx.notificationAttempt.update({
             where: { id: claimResult.attemptId },
             data: {
@@ -655,15 +710,6 @@ export class SmsDispatchWorkerService {
               errorMessage,
               completedAt,
               durationMs,
-            },
-          });
-
-          await tx.notification.update({
-            where: { id: notificationId },
-            data: {
-              status: NotificationStatus.UNKNOWN_OUTCOME,
-              lastErrorCode: errorCode,
-              lastErrorMessage: errorMessage,
             },
           });
         });
@@ -684,6 +730,16 @@ export class SmsDispatchWorkerService {
       const exhausted = claimResult.attemptNumber >= claimResult.maxAttempts;
       if (classification === "PERMANENT" || exhausted) {
         await this.prisma.$transaction(async (tx) => {
+          await tx.notification.update({
+            where: { id: notificationId },
+            data: {
+              status: NotificationStatus.DEAD_LETTER,
+              lastErrorCode: errorCode,
+              lastErrorMessage: errorMessage,
+              failedAt: completedAt,
+            },
+          });
+
           await tx.notificationAttempt.update({
             where: { id: claimResult.attemptId },
             data: {
@@ -692,16 +748,6 @@ export class SmsDispatchWorkerService {
               errorMessage,
               completedAt,
               durationMs,
-            },
-          });
-
-          await tx.notification.update({
-            where: { id: notificationId },
-            data: {
-              status: NotificationStatus.DEAD_LETTER,
-              lastErrorCode: errorCode,
-              lastErrorMessage: errorMessage,
-              failedAt: completedAt,
             },
           });
         });
@@ -722,6 +768,16 @@ export class SmsDispatchWorkerService {
         Math.pow(2, Math.max(0, claimResult.attemptNumber - 1));
 
       await this.prisma.$transaction(async (tx) => {
+        await tx.notification.update({
+          where: { id: notificationId },
+          data: {
+            status: NotificationStatus.RETRY_SCHEDULED,
+            lastErrorCode: errorCode,
+            lastErrorMessage: errorMessage,
+            nextRetryAt: new Date(Date.now() + backoffMs),
+          },
+        });
+
         await tx.notificationAttempt.update({
           where: { id: claimResult.attemptId },
           data: {
@@ -730,16 +786,6 @@ export class SmsDispatchWorkerService {
             errorMessage,
             completedAt,
             durationMs,
-          },
-        });
-
-        await tx.notification.update({
-          where: { id: notificationId },
-          data: {
-            status: NotificationStatus.RETRY_SCHEDULED,
-            lastErrorCode: errorCode,
-            lastErrorMessage: errorMessage,
-            nextRetryAt: new Date(Date.now() + backoffMs),
           },
         });
       });
