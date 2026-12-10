@@ -364,6 +364,69 @@ export class OutboxReconciliationService {
       skippedIneligible,
     };
   }
+
+  /**
+   * Starvation prevention: ages already-waiting/prioritized BullMQ jobs in `sms-dispatch-queue`
+   * using `job.changePriority({ priority })` so older milk notifications advance cleanly under
+   * continuous high-priority traffic.
+   */
+  async ageWaitingDispatchJobs(
+    batchSize = 100,
+    now: Date = new Date()
+  ): Promise<{ scanned: number; reprioritized: number }> {
+    if (!(this.producer instanceof BullMqSmsNotificationProducer)) {
+      return { scanned: 0, reprioritized: 0 };
+    }
+
+    const queue = this.producer.getDispatchQueue();
+    const jobs = await queue.getJobs(["prioritized", "wait"], 0, batchSize - 1);
+    if (jobs.length === 0) {
+      return { scanned: 0, reprioritized: 0 };
+    }
+
+    const notifIds = jobs
+      .map((j) => j.data?.notificationId)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+    if (notifIds.length === 0) {
+      return { scanned: jobs.length, reprioritized: 0 };
+    }
+
+    const notifRows = await this.prisma.notification.findMany({
+      where: { id: { in: notifIds } },
+      select: {
+        id: true,
+        eventType: true,
+        priority: true,
+        createdAt: true,
+      },
+    });
+    const byId = new Map(notifRows.map((n) => [n.id, n]));
+
+    let reprioritized = 0;
+    for (const job of jobs) {
+      const notif = job.data?.notificationId
+        ? byId.get(job.data.notificationId)
+        : undefined;
+      if (!notif) continue;
+
+      const effective = computeEffectiveBullMqPriority({
+        eventType: notif.eventType,
+        dbPriority: notif.priority,
+        createdAt: notif.createdAt,
+        now,
+      });
+
+      const currentPriority =
+        typeof job.opts?.priority === "number" ? job.opts.priority : 7;
+      if (effective < currentPriority) {
+        await job.changePriority({ priority: effective });
+        reprioritized += 1;
+      }
+    }
+
+    return { scanned: jobs.length, reprioritized };
+  }
 }
 
 export function createOutboxReconciliationService(

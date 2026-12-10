@@ -677,6 +677,30 @@ export class SmsDispatchWorkerService {
       });
 
       if (!reservation.allowed) {
+        if (reservation.exceedsConfiguredLimit) {
+          assertValidNotificationTransition(
+            notif.status,
+            NotificationStatus.DEAD_LETTER
+          );
+          const msg =
+            reservation.reason ||
+            "Notification segment count exceeds configured daily limit";
+          await tx.notification.update({
+            where: { id: notificationId },
+            data: {
+              status: NotificationStatus.DEAD_LETTER,
+              failedAt: now,
+              lastErrorCode: "QUOTA_LIMIT_TOO_SMALL",
+              lastErrorMessage: msg,
+            },
+          });
+          return {
+            action: "DLQ",
+            code: "QUOTA_LIMIT_TOO_SMALL",
+            message: msg,
+          };
+        }
+
         assertValidNotificationTransition(
           notif.status,
           NotificationStatus.DEFERRED_QUOTA

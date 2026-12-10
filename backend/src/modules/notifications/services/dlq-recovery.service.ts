@@ -134,6 +134,25 @@ export class DlqRecoveryService {
       })
     );
 
+    const deferredRows = rows.filter(
+      (r) => r.status === NotificationStatus.DEFERRED_QUOTA
+    );
+    if (deferredRows.length > 0) {
+      const nextWin = deferredRows
+        .map((r) => r.nextRetryAt)
+        .filter((d): d is Date => Boolean(d))
+        .sort((a, b) => a.getTime() - b.getTime())[0];
+      gatewayAlerts.push({
+        gatewayDeviceId: deferredRows[0].gatewayDeviceId || "quota-exhausted",
+        name: deferredRows[0].gatewayDevice?.name || "Daily SMS Quota",
+        externalDeviceId:
+          deferredRows[0].gatewayDevice?.externalDeviceId || "sim-quota",
+        reasonCode: "QUOTA_EXHAUSTED",
+        message: `${deferredRows.length} SMS notification(s) deferred due to exhausted daily quota${nextWin ? ` (next window: ${nextWin.toISOString()})` : ""}.`,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
     const failures: FailedNotificationItem[] = rows.map((r) => ({
       id: r.id,
       eventType: r.eventType,

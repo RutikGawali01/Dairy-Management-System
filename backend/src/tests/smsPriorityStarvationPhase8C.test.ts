@@ -247,6 +247,71 @@ test("Phase 8C: real BullMQ priority ordering and priority preservation across o
     const manualJob = await dispatchQ.getJob(buildSmsNotificationJobId(nDlq.id));
     assert.ok(manualJob);
     assert.equal(manualJob.opts.priority, 4);
+
+    // 5. Starvation prevention on ALREADY-WAITING BullMQ job via ageWaitingDispatchJobs()
+    await dispatchQ.obliterate({ force: true }).catch(() => {});
+    const oldCreatedAt = new Date(Date.now() - 20 * 60_000); // 20 mins old -> ages 7 -> 1
+    const nOldMilk = await prisma.notification.create({
+      data: {
+        adminId: admin.id,
+        customerId: customer.id,
+        eventType: NotificationEventType.MILK_COLLECTION_CREATED,
+        referenceId: `ref_old_milk_${suffix}`,
+        recipientPhone: "+919876543210",
+        messageBody: "Old milk notification",
+        templateVersion: "v1.0.0",
+        priority: NotificationPriority.NORMAL,
+        status: NotificationStatus.QUEUED,
+        createdAt: oldCreatedAt,
+        idempotencyKey: `sms:${admin.id}:MILK_COLLECTION_CREATED:ref_old_milk_${suffix}:${customer.id}`,
+      },
+    });
+    const nFreshPay = await prisma.notification.create({
+      data: {
+        adminId: admin.id,
+        customerId: customer.id,
+        eventType: NotificationEventType.PAYMENT_RECORDED,
+        referenceId: `ref_fresh_pay_${suffix}`,
+        recipientPhone: "+919876543210",
+        messageBody: "Fresh payment",
+        templateVersion: "v1.0.0",
+        priority: NotificationPriority.HIGH,
+        status: NotificationStatus.QUEUED,
+        idempotencyKey: `sms:${admin.id}:PAYMENT_RECORDED:ref_fresh_pay_${suffix}:${customer.id}`,
+      },
+    });
+
+    await producer.enqueue({
+      notificationId: nOldMilk.id,
+      adminId: admin.id,
+      priority: 7,
+    });
+    await producer.enqueue({
+      notificationId: nFreshPay.id,
+      adminId: admin.id,
+      priority: 2,
+    });
+
+    const agedRes = await reconciler.ageWaitingDispatchJobs(100);
+    assert.ok(agedRes.reprioritized >= 1);
+
+    const drainedOrder: string[] = [];
+    let resolveDrain!: () => void;
+    const drainDone = new Promise<void>((r) => {
+      resolveDrain = r;
+    });
+    const drainWorker = new Worker<SmsJobData>(
+      SMS_QUEUE_NAMES.DISPATCH,
+      async (job) => {
+        drainedOrder.push(job.data.notificationId);
+        if (drainedOrder.length === 2) resolveDrain();
+        return { ok: true };
+      },
+      { connection: parseRedisConnectionOptions(TEST_REDIS_URL), concurrency: 1 }
+    );
+    await drainDone;
+    await drainWorker.close();
+    assert.deepEqual(drainedOrder, [nOldMilk.id, nFreshPay.id]);
   } finally {
     await dispatchQ.obliterate({ force: true }).catch(() => {});
     await dispatchQ.close();

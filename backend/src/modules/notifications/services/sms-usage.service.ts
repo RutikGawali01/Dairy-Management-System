@@ -15,6 +15,7 @@ export interface ReserveQuotaInput {
 export interface ReserveQuotaResult {
   allowed: boolean;
   alreadyReserved?: boolean;
+  exceedsConfiguredLimit?: boolean;
   effectiveLimit: number;
   submittedSegments: number;
   reservedSegments: number;
@@ -125,6 +126,18 @@ export class SmsUsageService {
     const totalCommittedOrReserved = submitted + reserved;
     const remaining = Math.max(0, configuredLimit - totalCommittedOrReserved);
 
+    if (requiredSegments > configuredLimit) {
+      return {
+        allowed: false,
+        exceedsConfiguredLimit: true,
+        effectiveLimit: configuredLimit,
+        submittedSegments: submitted,
+        reservedSegments: reserved,
+        remainingEstimatedAllowance: remaining,
+        reason: `Message requires ${requiredSegments} segments which exceeds configured daily limit (${configuredLimit})`,
+      };
+    }
+
     if (totalCommittedOrReserved + requiredSegments > configuredLimit) {
       return {
         allowed: false,
@@ -184,6 +197,7 @@ export class SmsUsageService {
         simSlot: true,
         reservedSegments: true,
         reservationStatus: true,
+        startedAt: true,
       },
     });
     if (!attempt) return;
@@ -196,7 +210,8 @@ export class SmsUsageService {
     if (!gwId) return;
 
     const simSlot = attempt.simSlot ?? params.fallbackSimSlot ?? 1;
-    const usageDate = params.usageDate ?? getIstStartOfDay(new Date());
+    // Settle against the IST date when the reservation was created (safe across IST midnight)
+    const usageDate = getIstStartOfDay(attempt.startedAt);
     const segments =
       attempt.reservedSegments > 0
         ? attempt.reservedSegments
@@ -278,6 +293,7 @@ export class SmsUsageService {
         simSlot: true,
         reservedSegments: true,
         reservationStatus: true,
+        startedAt: true,
       },
     });
     if (!attempt || !attempt.gatewayDeviceId) return;
@@ -288,7 +304,7 @@ export class SmsUsageService {
       return;
     }
 
-    const usageDate = params.usageDate ?? getIstStartOfDay(new Date());
+    const usageDate = getIstStartOfDay(attempt.startedAt);
     const wasUncertain =
       attempt.reservationStatus === SmsReservationStatus.UNCERTAIN;
 
@@ -347,6 +363,7 @@ export class SmsUsageService {
         gatewayDeviceId: true,
         simSlot: true,
         reservationStatus: true,
+        startedAt: true,
       },
     });
     if (!attempt || !attempt.gatewayDeviceId) return;
@@ -354,7 +371,7 @@ export class SmsUsageService {
       return;
     }
 
-    const usageDate = params.usageDate ?? getIstStartOfDay(new Date());
+    const usageDate = getIstStartOfDay(attempt.startedAt);
     await tx.smsUsage.updateMany({
       where: {
         adminId: attempt.adminId,

@@ -8,6 +8,7 @@ import {
   SmsReservationStatus,
 } from "@prisma/client";
 import { BullMqSmsNotificationProducer, buildReconciliationJobId, buildSmsCorrelationId } from "../modules/notifications/queues/sms-notification.queue.js";
+import { UnrecoverableError } from "bullmq";
 import { SmsUsageService } from "../modules/notifications/services/sms-usage.service.js";
 import { loadSmsConfig } from "../modules/notifications/sms/config/sms.config.js";
 import { MockSmsProvider } from "../modules/notifications/sms/providers/mock-sms.provider.js";
@@ -416,6 +417,93 @@ test("Phase 8A: concurrent atomic reservations, device/SIM isolation, duplicate 
     });
     assert.equal(afterCrash.reservedSegments, 1);
     assert.equal(afterCrash.uncertainTransmissions, 1);
+
+    // 5. Cross-IST-midnight reservation settlement (started 23:59:59 IST, settled 00:00:05 IST next day)
+    const beforeMidnightUtc = new Date("2026-12-08T18:29:59.000Z"); // 23:59:59 IST on Dec 8
+    const dec8Ist = getIstStartOfDay(beforeMidnightUtc);
+    const nMidnight = await prisma.notification.create({
+      data: {
+        adminId: admin.id,
+        customerId: customer.id,
+        eventType: NotificationEventType.MILK_COLLECTION_CREATED,
+        referenceId: `ref_mid_${suffix}`,
+        recipientPhone: "+919876543210",
+        messageBody: "Midnight test",
+        templateVersion: "v1.0.0",
+        priority: "NORMAL",
+        status: NotificationStatus.PROCESSING,
+        attemptCount: 1,
+        gatewayDeviceId: dev1.id,
+        idempotencyKey: `sms:${admin.id}:MILK_COLLECTION_CREATED:ref_mid_${suffix}:${customer.id}`,
+      },
+    });
+    const attMidnight = await prisma.notificationAttempt.create({
+      data: {
+        adminId: admin.id,
+        notificationId: nMidnight.id,
+        attemptNumber: 1,
+        gatewayDeviceId: dev1.id,
+        simSlot: 1,
+        status: NotificationAttemptStatus.STARTED,
+        startedAt: beforeMidnightUtc,
+      },
+    });
+    await prisma.$transaction((tx) =>
+      usageService.reserveQuotaInTx(tx, {
+        adminId: admin.id,
+        gatewayDeviceId: dev1.id,
+        simSlot: 1,
+        usageDate: dec8Ist,
+        requiredSegments: 1,
+        configuredLimit: 3,
+        attemptId: attMidnight.id,
+      })
+    );
+    // Settle with next-day usageDate passed -> still settles Dec 8 row cleanly
+    const dec9Ist = new Date(dec8Ist.getTime() + 24 * 60 * 60 * 1000);
+    await prisma.$transaction((tx) =>
+      usageService.commitReservationInTx(tx, {
+        attemptId: attMidnight.id,
+        usageDate: dec9Ist,
+      })
+    );
+    const dec8Summary = await usageService.getUsageSummary({
+      adminId: admin.id,
+      gatewayDeviceId: dev1.id,
+      simSlot: 1,
+      now: beforeMidnightUtc,
+    });
+    assert.equal(dec8Summary.reservedSegments, 0);
+    assert.equal(dec8Summary.submittedSegments, 1);
+
+    // 6. Oversized message (requiredSegments > dailySegmentLimit) -> DEAD_LETTER instead of infinite DEFERRED_QUOTA
+    const nOversized = await prisma.notification.create({
+      data: {
+        adminId: admin.id,
+        customerId: customer.id,
+        eventType: NotificationEventType.MILK_COLLECTION_CREATED,
+        referenceId: `ref_over_${suffix}`,
+        recipientPhone: "+919876543210",
+        messageBody: "A".repeat(500), // 4 GSM-7 segments > dev1 limit (3)
+        templateVersion: "v1.0.0",
+        priority: "NORMAL",
+        status: NotificationStatus.QUEUED,
+        gatewayDeviceId: dev1.id,
+        idempotencyKey: `sms:${admin.id}:MILK_COLLECTION_CREATED:ref_over_${suffix}:${customer.id}`,
+      },
+    });
+    await assert.rejects(
+      () =>
+        worker.processJob({
+          id: `sms-notification-${nOversized.id}`,
+          attemptsMade: 0,
+          data: { notificationId: nOversized.id, adminId: admin.id, correlationId: buildSmsCorrelationId(nOversized.id) },
+        } as any),
+      (err: unknown) => err instanceof UnrecoverableError
+    );
+    const nOversizedAfter = await prisma.notification.findUniqueOrThrow({ where: { id: nOversized.id } });
+    assert.equal(nOversizedAfter.status, NotificationStatus.DEAD_LETTER);
+    assert.equal(nOversizedAfter.lastErrorCode, "QUOTA_LIMIT_TOO_SMALL");
   } finally {
     await producer.close();
     await prisma.notificationAttempt.deleteMany({ where: { adminId: admin.id } });
