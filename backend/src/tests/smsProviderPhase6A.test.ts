@@ -393,7 +393,7 @@ test("SmsDispatchWorkerService: dispatches cleanly using MockSmsProvider through
       where: { id: notification.id },
     });
     assert.equal(updated.status, NotificationStatus.ACCEPTED);
-    assert.ok(updated.gatewayMessageId?.startsWith("mock-msg-"));
+    assert.equal(updated.gatewayMessageId, `corr_${suffix}`);
   } finally {
     await producer.close();
     await prisma.notificationAttempt.deleteMany({ where: { adminId: admin.id } });

@@ -560,12 +560,14 @@ export class SmsDispatchWorkerService {
         NotificationStatus.PROCESSING
       );
       const attemptNumber = notif.attemptCount + 1;
+      const stableGatewayRef = notif.gatewayMessageId || correlationId;
       await tx.notification.update({
         where: { id: notificationId },
         data: {
           status: NotificationStatus.PROCESSING,
           attemptCount: attemptNumber,
           gatewayDeviceId: activeDevice.id,
+          gatewayMessageId: stableGatewayRef,
           nextRetryAt: null,
         },
       });
@@ -608,11 +610,19 @@ export class SmsDispatchWorkerService {
     }
 
     if (claimResult.action === "RECONCILE") {
-      await this.producer.enqueueReconciliation({
-        notificationId,
-        adminId,
-        correlationId,
-      });
+      try {
+        await this.producer.enqueueReconciliation({
+          notificationId,
+          adminId,
+          correlationId,
+        });
+      } catch (recErr) {
+        logger.warn("Reconciliation enqueue failed after DB UNKNOWN_OUTCOME persistence; recoverable via DB sync", {
+          notificationId,
+          adminId,
+          error: sanitizeErrorMessage(recErr),
+        });
+      }
       return { outcome: "RECONCILE_REQUIRED", notificationId };
     }
 
@@ -808,11 +818,19 @@ export class SmsDispatchWorkerService {
           });
         });
 
-        await this.producer.enqueueReconciliation({
-          notificationId,
-          adminId,
-          correlationId,
-        });
+        try {
+          await this.producer.enqueueReconciliation({
+            notificationId,
+            adminId,
+            correlationId,
+          });
+        } catch (recErr) {
+          logger.warn("Reconciliation enqueue failed after DB UNKNOWN_OUTCOME persistence; recoverable via DB sync", {
+            notificationId,
+            adminId,
+            error: sanitizeErrorMessage(recErr),
+          });
+        }
 
         return {
           outcome: "RECONCILE_REQUIRED",

@@ -14,7 +14,8 @@ export type MockSmsOutcomeMode =
   | "accept"
   | "retryable_failure"
   | "permanent_failure"
-  | "ambiguous_outcome";
+  | "ambiguous_outcome"
+  | "timeout_after_accept";
 
 export interface MockSmsProviderOptions {
   mode?: MockSmsOutcomeMode;
@@ -110,8 +111,26 @@ export class MockSmsProvider implements SmsProvider {
       });
     }
 
+    if (this.outcomeMode === "timeout_after_accept") {
+      // Simulates gateway accepting the SMS while the HTTP response times out
+      const providerMessageId = request.correlationId || `mock-msg-${++this.sequence}`;
+      const timestamp = new Date().toISOString();
+      this.messageStore.set(providerMessageId, {
+        provider: this.name,
+        providerMessageId,
+        status: this.initialStatus,
+        rawState: this.initialStatus.toLowerCase(),
+        recipient: request.to,
+        updatedAt: timestamp,
+      });
+      throw new SmsError(504, "Mock HTTP response timeout after gateway accepted", {
+        category: "REQUEST_TIMEOUT",
+        providerCode: "MOCK_TIMEOUT_AFTER_ACCEPT",
+      });
+    }
+
     this.sequence += 1;
-    const providerMessageId = `mock-msg-${this.sequence}`;
+    const providerMessageId = request.correlationId || `mock-msg-${this.sequence}`;
     const timestamp = new Date().toISOString();
 
     this.messageStore.set(providerMessageId, {
