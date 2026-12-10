@@ -18,6 +18,7 @@ export const ALLOWED_NOTIFICATION_TRANSITIONS: Record<
   [NotificationStatus.QUEUED]: [
     NotificationStatus.PROCESSING,
     NotificationStatus.RETRY_SCHEDULED,
+    NotificationStatus.DEFERRED_QUOTA,
     NotificationStatus.CANCELLED,
     NotificationStatus.EXPIRED,
     NotificationStatus.DEAD_LETTER,
@@ -25,12 +26,22 @@ export const ALLOWED_NOTIFICATION_TRANSITIONS: Record<
   [NotificationStatus.PROCESSING]: [
     NotificationStatus.ACCEPTED,
     NotificationStatus.RETRY_SCHEDULED,
+    NotificationStatus.DEFERRED_QUOTA,
     NotificationStatus.UNKNOWN_OUTCOME,
     NotificationStatus.FAILED,
     NotificationStatus.DEAD_LETTER,
   ],
   [NotificationStatus.RETRY_SCHEDULED]: [
     NotificationStatus.PROCESSING,
+    NotificationStatus.RETRY_SCHEDULED,
+    NotificationStatus.DEFERRED_QUOTA,
+    NotificationStatus.CANCELLED,
+    NotificationStatus.EXPIRED,
+    NotificationStatus.DEAD_LETTER,
+  ],
+  [NotificationStatus.DEFERRED_QUOTA]: [
+    NotificationStatus.PROCESSING,
+    NotificationStatus.DEFERRED_QUOTA,
     NotificationStatus.RETRY_SCHEDULED,
     NotificationStatus.CANCELLED,
     NotificationStatus.EXPIRED,

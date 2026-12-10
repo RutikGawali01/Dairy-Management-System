@@ -273,13 +273,17 @@ test("Phase 8A: concurrent atomic reservations, device/SIM isolation, duplicate 
     assert.equal(afterDup.reservedSegments, 1);
 
     // Release attDup reservation -> reservedSegments=0, failedTransmissions=1
-    await prisma.$transaction((tx) =>
-      usageService.releaseReservationInTx(tx, {
+    await prisma.$transaction(async (tx) => {
+      await usageService.releaseReservationInTx(tx, {
         attemptId: attDup.id,
         usageDate: todayIst,
         countAsFailure: true,
-      })
-    );
+      });
+      await tx.notificationAttempt.update({
+        where: { id: attDup.id },
+        data: { status: NotificationAttemptStatus.FAILED, completedAt: new Date() },
+      });
+    });
     const afterRel = await usageService.getUsageSummary({
       adminId: admin.id,
       gatewayDeviceId: dev1.id,

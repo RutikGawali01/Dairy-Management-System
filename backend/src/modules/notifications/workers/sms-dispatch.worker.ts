@@ -21,6 +21,7 @@ import {
 } from "../queues/notification-queues.config.js";
 import {
   BullMqSmsNotificationProducer,
+  buildSmsCorrelationId,
   buildSmsNotificationJobId,
   parseWorkerRedisConnectionOptions,
   resolveQueueRedisUrl,
@@ -121,16 +122,30 @@ export type DispatchOutcome =
   | "RETRY_SCHEDULED"
   | "RECONCILE_REQUIRED";
 
-export interface GatewayAdminAlert {
-  alertType: "GATEWAY_PAUSED";
-  adminId: string;
-  gatewayDeviceId: string;
-  externalDeviceId: string;
-  reason: string;
-  message: string;
-  notificationId: string;
-  timestamp: string;
-}
+export type GatewayAdminAlert =
+  | {
+      alertType: "GATEWAY_PAUSED";
+      adminId: string;
+      gatewayDeviceId: string;
+      externalDeviceId: string;
+      reason: string;
+      message: string;
+      notificationId: string;
+      timestamp: string;
+    }
+  | {
+      alertType: "QUOTA_EXHAUSTED";
+      adminId: string;
+      gatewayDeviceId: string;
+      simSlot: number;
+      usageDate: string;
+      reservedSegments: number;
+      submittedSegments: number;
+      remainingEstimatedAllowance: number;
+      deferredCount: number;
+      nextEligibleWindow: string;
+      timestamp: string;
+    };
 
 export interface ProcessSmsJobResult {
   outcome: DispatchOutcome;
@@ -192,6 +207,7 @@ export class SmsDispatchWorkerService {
   private readonly quotaChecker?: SmsQuotaChecker;
   private readonly usageService: SmsUsageService;
   private readonly onAdminAlert?: (alert: GatewayAdminAlert) => void | Promise<void>;
+  private readonly quotaAlertedKeys = new Set<string>();
   private worker: Worker<SmsJobData, ProcessSmsJobResult> | null = null;
 
   constructor(params: {
@@ -251,6 +267,59 @@ export class SmsDispatchWorkerService {
     }
   }
 
+  /**
+   * DB-backed recovery for DEFERRED_QUOTA notifications whose next sending window
+   * has arrived (survives restarts & Redis outages), prioritizing HIGH (financial/payment)
+   * over NORMAL notifications without bypassing quota limits.
+   */
+  async reconcileDueDeferredQuotaNotifications(batchSize = 50): Promise<{
+    scanned: number;
+    requeued: number;
+    expired: number;
+  }> {
+    const now = new Date();
+    const dueRows = await this.prisma.notification.findMany({
+      where: {
+        status: NotificationStatus.DEFERRED_QUOTA,
+        OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+      },
+      orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
+      take: Math.min(Math.max(1, batchSize), 200),
+      select: { id: true, adminId: true, expiresAt: true },
+    });
+
+    let requeued = 0;
+    let expired = 0;
+    for (const row of dueRows) {
+      if (row.expiresAt && row.expiresAt <= now) {
+        await this.prisma.notification.update({
+          where: { id: row.id },
+          data: {
+            status: NotificationStatus.EXPIRED,
+            failedAt: now,
+            lastErrorCode: "NOTIFICATION_EXPIRED",
+            lastErrorMessage: "Deferred notification expired before next sending window",
+          },
+        });
+        expired += 1;
+        continue;
+      }
+
+      await this.producer.enqueue(
+        {
+          notificationId: row.id,
+          adminId: row.adminId,
+          correlationId: buildSmsCorrelationId(row.id),
+        },
+        5000,
+        { replaceTerminalJob: true }
+      );
+      requeued += 1;
+    }
+
+    return { scanned: dueRows.length, requeued, expired };
+  }
+
   async processJob(
     job: Job<SmsJobData>,
     token?: string
@@ -277,7 +346,20 @@ export class SmsDispatchWorkerService {
       | { action: "RECONCILE" }
       | { action: "DLQ"; code: string; message: string }
       | { action: "RETRY"; code: string; message: string; attemptNumber: number }
-      | { action: "DEFER"; code: string; message: string; nextRetryAt: Date }
+      | {
+          action: "DEFER";
+          code: string;
+          message: string;
+          nextRetryAt: Date;
+          quotaMeta?: {
+            gatewayDeviceId: string;
+            simSlot: number;
+            usageDate: string;
+            reservedSegments: number;
+            submittedSegments: number;
+            remainingEstimatedAllowance: number;
+          };
+        }
       | { action: "DEVICE_BUSY"; gatewayDeviceId: string }
       | {
           action: "DISPATCH";
@@ -540,7 +622,7 @@ export class SmsDispatchWorkerService {
         if (!customQuota.allowed) {
           assertValidNotificationTransition(
             notif.status,
-            NotificationStatus.RETRY_SCHEDULED
+            NotificationStatus.DEFERRED_QUOTA
           );
           const msg = customQuota.reason || "Daily SMS quota exceeded";
           const nextRetryAt = computeNextIstQuotaWindow(now);
@@ -548,7 +630,7 @@ export class SmsDispatchWorkerService {
           await tx.notification.update({
             where: { id: notificationId },
             data: {
-              status: NotificationStatus.RETRY_SCHEDULED,
+              status: NotificationStatus.DEFERRED_QUOTA,
               nextRetryAt,
               lastErrorCode: "QUOTA_EXCEEDED",
               lastErrorMessage: msg,
@@ -560,6 +642,14 @@ export class SmsDispatchWorkerService {
             code: "QUOTA_EXCEEDED",
             message: msg,
             nextRetryAt,
+            quotaMeta: {
+              gatewayDeviceId: activeDevice.id,
+              simSlot,
+              usageDate: usageDate.toISOString().slice(0, 10),
+              reservedSegments: 0,
+              submittedSegments: 0,
+              remainingEstimatedAllowance: 0,
+            },
           };
         }
       }
@@ -576,7 +666,7 @@ export class SmsDispatchWorkerService {
       if (!reservation.allowed) {
         assertValidNotificationTransition(
           notif.status,
-          NotificationStatus.RETRY_SCHEDULED
+          NotificationStatus.DEFERRED_QUOTA
         );
         const msg = reservation.reason || "Daily SMS quota exceeded";
         const nextRetryAt = computeNextIstQuotaWindow(now);
@@ -585,7 +675,7 @@ export class SmsDispatchWorkerService {
         await tx.notification.update({
           where: { id: notificationId },
           data: {
-            status: NotificationStatus.RETRY_SCHEDULED,
+            status: NotificationStatus.DEFERRED_QUOTA,
             nextRetryAt,
             lastErrorCode: "QUOTA_EXCEEDED",
             lastErrorMessage: msg,
@@ -597,6 +687,14 @@ export class SmsDispatchWorkerService {
           code: "QUOTA_EXCEEDED",
           message: msg,
           nextRetryAt,
+          quotaMeta: {
+            gatewayDeviceId: activeDevice.id,
+            simSlot,
+            usageDate: usageDate.toISOString().slice(0, 10),
+            reservedSegments: reservation.reservedSegments,
+            submittedSegments: reservation.submittedSegments,
+            remainingEstimatedAllowance: reservation.remainingEstimatedAllowance,
+          },
         };
       }
 
@@ -696,6 +794,32 @@ export class SmsDispatchWorkerService {
     }
 
     if (claimResult.action === "DEFER") {
+      if (claimResult.code === "QUOTA_EXCEEDED" && claimResult.quotaMeta) {
+        const alertKey = `${adminId}:${claimResult.quotaMeta.gatewayDeviceId}:${claimResult.quotaMeta.simSlot}:${claimResult.quotaMeta.usageDate}`;
+        if (!this.quotaAlertedKeys.has(alertKey)) {
+          this.quotaAlertedKeys.add(alertKey);
+          const deferredCount = await this.prisma.notification.count({
+            where: { adminId, status: NotificationStatus.DEFERRED_QUOTA },
+          });
+          const quotaAlert: GatewayAdminAlert = {
+            alertType: "QUOTA_EXHAUSTED",
+            adminId,
+            gatewayDeviceId: claimResult.quotaMeta.gatewayDeviceId,
+            simSlot: claimResult.quotaMeta.simSlot,
+            usageDate: claimResult.quotaMeta.usageDate,
+            reservedSegments: claimResult.quotaMeta.reservedSegments,
+            submittedSegments: claimResult.quotaMeta.submittedSegments,
+            remainingEstimatedAllowance:
+              claimResult.quotaMeta.remainingEstimatedAllowance,
+            deferredCount,
+            nextEligibleWindow: claimResult.nextRetryAt.toISOString(),
+            timestamp: new Date().toISOString(),
+          };
+          logger.warn("ADMIN_ALERT: Daily SMS quota exhausted", quotaAlert);
+          await this.onAdminAlert?.(quotaAlert);
+        }
+      }
+
       if (token && typeof job.moveToDelayed === "function") {
         await job.moveToDelayed(claimResult.nextRetryAt.getTime(), token);
         throw new DelayedError(claimResult.message);

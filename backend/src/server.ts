@@ -91,6 +91,7 @@ const startServer = async () => {
                 try {
                     await dlqRecoveryService.reconcileMissingDeadLetterJobs(50);
                     await smsReconciliationWorker.reconcileMissingReconciliationJobs(50);
+                    await smsDispatchWorker.reconcileDueDeferredQuotaNotifications(50);
                 } catch (err: any) {
                     logger.warn("Periodic DLQ/reconciliation sync failed", {
                         message: err?.message || String(err),

@@ -296,8 +296,11 @@ test("Worker Phase 7A: gateway pause on 401/SIM_UNAVAILABLE isolates unrelated d
 
     assert.ok(delayedUntil > Date.now());
     assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].alertType, "GATEWAY_PAUSED");
     assert.equal(alerts[0].gatewayDeviceId, primaryDevice.id);
-    assert.equal(alerts[0].reason, "SIM_UNAVAILABLE");
+    if (alerts[0].alertType === "GATEWAY_PAUSED") {
+      assert.equal(alerts[0].reason, "SIM_UNAVAILABLE");
+    }
 
     // Primary paused, unrelated untouched
     const pAfter = await prisma.smsGatewayDevice.findUniqueOrThrow({ where: { id: primaryDevice.id } });
@@ -357,7 +360,7 @@ test("Worker Phase 7A: gateway pause on 401/SIM_UNAVAILABLE isolates unrelated d
     );
     const nQuotaAfter = await prisma.notification.findUniqueOrThrow({ where: { id: nQuota.id } });
     assert.equal(nQuotaAfter.attemptCount, 0);
-    assert.equal(nQuotaAfter.status, NotificationStatus.RETRY_SCHEDULED);
+    assert.equal(nQuotaAfter.status, NotificationStatus.DEFERRED_QUOTA);
     assert.ok(quotaDelayedUntil >= getIstStartOfDay(new Date()).getTime() + 24 * 60 * 60 * 1000);
 
     // 4. Rate-limit 429 respects retryAfterMs

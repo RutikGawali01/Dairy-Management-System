@@ -340,7 +340,7 @@ test("Quota & Attempt Limit: DatabaseSmsDailyQuotaChecker enforces SMS_DAILY_SEG
       where: { id: notification.id },
     });
     assert.equal(afterQuota.lastErrorCode, "QUOTA_EXCEEDED");
-    assert.equal(afterQuota.status, NotificationStatus.RETRY_SCHEDULED);
+    assert.equal(afterQuota.status, NotificationStatus.DEFERRED_QUOTA);
     assert.equal(afterQuota.attemptCount, 0);
   } finally {
     await producer.close();

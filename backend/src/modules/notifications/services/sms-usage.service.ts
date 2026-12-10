@@ -84,6 +84,7 @@ export class SmsUsageService {
       }
     }
 
+    const usageDateIso = usageDate.toISOString().slice(0, 10);
     const rowId = `usage_${crypto.randomUUID()}`;
     await tx.$executeRaw`
       INSERT INTO "sms_usage" (
@@ -92,7 +93,7 @@ export class SmsUsageService {
         "dailyLimitSnapshot", "createdAt", "updatedAt"
       )
       VALUES (
-        ${rowId}, ${adminId}, ${gatewayDeviceId}, ${simSlot}, ${usageDate}::date,
+        ${rowId}, ${adminId}, ${gatewayDeviceId}, ${simSlot}, ${usageDateIso}::date,
         0, 0, 0, 0,
         ${configuredLimit}, NOW(), NOW()
       )
@@ -111,13 +112,16 @@ export class SmsUsageService {
       WHERE "adminId" = ${adminId}
         AND "gatewayDeviceId" = ${gatewayDeviceId}
         AND "simSlot" = ${simSlot}
-        AND "usageDate" = ${usageDate}::date
+        AND "usageDate" = ${usageDateIso}::date
       FOR UPDATE
     `;
 
     const usageRow = lockedRows[0];
-    const submitted = usageRow?.segmentCount ?? 0;
-    const reserved = usageRow?.reservedSegments ?? 0;
+    if (!usageRow) {
+      throw new Error("Failed to acquire lock on sms_usage row");
+    }
+    const submitted = usageRow.segmentCount;
+    const reserved = usageRow.reservedSegments;
     const totalCommittedOrReserved = submitted + reserved;
     const remaining = Math.max(0, configuredLimit - totalCommittedOrReserved);
 
@@ -133,14 +137,7 @@ export class SmsUsageService {
     }
 
     await tx.smsUsage.update({
-      where: {
-        adminId_gatewayDeviceId_simSlot_usageDate: {
-          adminId,
-          gatewayDeviceId,
-          simSlot,
-          usageDate,
-        },
-      },
+      where: { id: usageRow.id },
       data: {
         reservedSegments: { increment: requiredSegments },
         dailyLimitSnapshot: configuredLimit,

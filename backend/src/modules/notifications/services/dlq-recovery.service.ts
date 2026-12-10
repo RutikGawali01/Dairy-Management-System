@@ -81,6 +81,7 @@ export class DlqRecoveryService {
                   NotificationStatus.DEAD_LETTER,
                   NotificationStatus.FAILED,
                   NotificationStatus.UNKNOWN_OUTCOME,
+                  NotificationStatus.DEFERRED_QUOTA,
                 ],
               },
             },
@@ -452,6 +453,7 @@ export class DlqRecoveryService {
       const dismissable: NotificationStatus[] = [
         NotificationStatus.DEAD_LETTER,
         NotificationStatus.RETRY_SCHEDULED,
+        NotificationStatus.DEFERRED_QUOTA,
         NotificationStatus.PENDING,
         NotificationStatus.QUEUED,
         NotificationStatus.FAILED,
