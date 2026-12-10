@@ -45,6 +45,7 @@ export interface EnqueueSmsNotificationInput {
   adminId: string;
   correlationId?: string;
   priority?: number;
+  delayMs?: number;
 }
 
 export interface EnqueueSmsNotificationResult {
@@ -57,6 +58,7 @@ export interface CheckJobExistsResult {
   jobId: string;
   correlationId: string;
   exists: boolean;
+  state?: string;
 }
 
 export interface EnqueueOptions {
@@ -282,10 +284,16 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
           ? Math.max(1, Math.floor(data.priority))
           : undefined;
 
+      const safeDelay =
+        data.delayMs !== undefined && Number.isFinite(data.delayMs) && data.delayMs > 0
+          ? Math.floor(data.delayMs)
+          : undefined;
+
       const added = await Promise.race([
         queue.add(SMS_JOB_NAMES.SEND_SMS, payload, {
           jobId,
           ...(safePriority !== undefined ? { priority: safePriority } : {}),
+          ...(safeDelay !== undefined ? { delay: safeDelay } : {}),
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
@@ -342,7 +350,8 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
         });
       }
 
-      return { jobId, correlationId, exists: true };
+      const state = await existing.getState();
+      return { jobId, correlationId, exists: true, state };
     } finally {
       if (timer) clearTimeout(timer);
     }

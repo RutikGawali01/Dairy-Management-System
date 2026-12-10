@@ -57,6 +57,7 @@ type PostCommitQueueAction =
       adminId: string;
       eventType: NotificationEventType;
       createdAt: Date;
+      delayMs: number;
     }
   | {
       type: "DLQ";
@@ -574,6 +575,7 @@ export class SmsGatewayWebhookService {
             adminId: current.adminId,
             eventType: current.eventType,
             createdAt: current.createdAt,
+            delayMs,
           },
         };
       }
@@ -637,6 +639,7 @@ export class SmsGatewayWebhookService {
               adminId: action.adminId,
               correlationId: buildSmsCorrelationId(action.notificationId),
               priority,
+              delayMs: action.delayMs,
             },
             5000,
             { replaceTerminalJob: true }

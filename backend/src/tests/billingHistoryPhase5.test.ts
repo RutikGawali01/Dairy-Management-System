@@ -1,5 +1,6 @@
 import assert from 'assert';
 import prisma from '../db/index.js';
+import { ensureIsolatedBillingFixtures } from './helpers/billingTestSeed.js';
 import { FarmerHistoryService } from '../modules/billing/services/farmer-history.service.js';
 import {
   farmerHistoryParamsSchema,
@@ -25,6 +26,8 @@ async function run() {
   console.log('================================================================================');
   console.log('SMART DAIRY — PHASE 5: FARMER HISTORY API TEST SUITE');
   console.log('================================================================================\n');
+
+  await ensureIsolatedBillingFixtures();
 
   const admin = await prisma.admin.findFirst({
     where: { OR: [{ mobile: '8767537562' }, { mobile: '+918767537562' }] },

@@ -1,6 +1,7 @@
 import assert from 'assert';
 import crypto from 'crypto';
 import prisma from '../db/index.js';
+import { ensureIsolatedBillingFixtures } from './helpers/billingTestSeed.js';
 import { BillingPreviewService } from '../modules/billing/services/billing-preview.service.js';
 import { SettlementService } from '../modules/billing/services/settlement.service.js';
 import { AdvanceRepository } from '../modules/billing/repositories/advance.repository.js';
@@ -50,6 +51,8 @@ async function run() {
   console.log('================================================================================');
   console.log('SMART DAIRY — PHASE 9: SETTLEMENT FINALIZATION INTEGRATION TEST SUITE');
   console.log('================================================================================\n');
+
+  await ensureIsolatedBillingFixtures();
 
   const admin = await prisma.admin.findFirst({
     where: { OR: [{ mobile: '8767537562' }, { mobile: '+918767537562' }] },

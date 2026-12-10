@@ -29,6 +29,7 @@ interface EligibleCandidate {
   eventType: NotificationEventType;
   dbPriority: NotificationPriority;
   createdAt: Date;
+  nextRetryAt?: Date | null;
 }
 
 function sanitizeErrorMessage(err: unknown): string {
@@ -53,6 +54,7 @@ export class OutboxReconciliationService {
   private running = false;
   private inFlight: Promise<OutboxReconciliationCycleResult> | null = null;
   private lastCursorId: string | null = null;
+  private lastRetryCursorId: string | null = null;
 
   constructor(params: {
     prisma: PrismaClient;
@@ -275,16 +277,6 @@ export class OutboxReconciliationService {
 
   private async executeCycle(): Promise<OutboxReconciliationCycleResult> {
     const candidates = await this.fetchEligibleBatch();
-    if (candidates.length === 0) {
-      return {
-        scanned: 0,
-        alreadyExists: 0,
-        recreated: 0,
-        lookupFailed: 0,
-        recreateFailed: 0,
-        skippedIneligible: 0,
-      };
-    }
 
     let alreadyExists = 0;
     let recreated = 0;
@@ -352,6 +344,218 @@ export class OutboxReconciliationService {
         });
       } finally {
         await this.releaseClaim(candidate.outboxId, claimToken).catch(() => {});
+      }
+    }
+
+    const retryStats = await this.reconcileRetryScheduledBatch();
+
+    return {
+      scanned: candidates.length + retryStats.scanned,
+      alreadyExists: alreadyExists + retryStats.alreadyExists,
+      recreated: recreated + retryStats.recreated,
+      lookupFailed: lookupFailed + retryStats.lookupFailed,
+      recreateFailed: recreateFailed + retryStats.recreateFailed,
+      skippedIneligible: skippedIneligible + retryStats.skippedIneligible,
+    };
+  }
+
+  private async fetchEligibleRetryBatch(): Promise<EligibleCandidate[]> {
+    const now = new Date();
+    const cursor = this.lastRetryCursorId;
+    const limit = this.config.reconciliationBatchSize;
+
+    const rows = cursor
+      ? await this.prisma.$queryRaw<EligibleCandidate[]>`
+          SELECT
+            o.id AS "outboxId",
+            n.id AS "notificationId",
+            n."adminId" AS "adminId",
+            n."eventType" AS "eventType",
+            n.priority AS "dbPriority",
+            n."createdAt" AS "createdAt",
+            n."nextRetryAt" AS "nextRetryAt"
+          FROM notifications n
+          INNER JOIN notification_outbox o
+            ON o."notificationId" = n.id AND o."adminId" = n."adminId"
+          WHERE n.id > ${cursor}
+            AND n.status = 'RETRY_SCHEDULED'::"NotificationStatus"
+            AND o.status = 'PUBLISHED'::"NotificationOutboxStatus"
+            AND n."attemptCount" < n."maxAttempts"
+            AND n."acceptedAt" IS NULL
+            AND n."sentAt" IS NULL
+            AND n."deliveredAt" IS NULL
+            AND (n."expiresAt" IS NULL OR n."expiresAt" > ${now})
+            AND (o."claimToken" IS NULL OR o."leaseExpiresAt" IS NULL OR o."leaseExpiresAt" <= ${now})
+          ORDER BY n.id ASC
+          LIMIT ${limit}
+        `
+      : await this.prisma.$queryRaw<EligibleCandidate[]>`
+          SELECT
+            o.id AS "outboxId",
+            n.id AS "notificationId",
+            n."adminId" AS "adminId",
+            n."eventType" AS "eventType",
+            n.priority AS "dbPriority",
+            n."createdAt" AS "createdAt",
+            n."nextRetryAt" AS "nextRetryAt"
+          FROM notifications n
+          INNER JOIN notification_outbox o
+            ON o."notificationId" = n.id AND o."adminId" = n."adminId"
+          WHERE n.status = 'RETRY_SCHEDULED'::"NotificationStatus"
+            AND o.status = 'PUBLISHED'::"NotificationOutboxStatus"
+            AND n."attemptCount" < n."maxAttempts"
+            AND n."acceptedAt" IS NULL
+            AND n."sentAt" IS NULL
+            AND n."deliveredAt" IS NULL
+            AND (n."expiresAt" IS NULL OR n."expiresAt" > ${now})
+            AND (o."claimToken" IS NULL OR o."leaseExpiresAt" IS NULL OR o."leaseExpiresAt" <= ${now})
+          ORDER BY n.id ASC
+          LIMIT ${limit}
+        `;
+
+    if (rows.length < limit) {
+      this.lastRetryCursorId = null;
+    } else {
+      this.lastRetryCursorId = rows[rows.length - 1].notificationId;
+    }
+
+    return rows;
+  }
+
+  private async claimRetryForReconciliation(
+    candidate: EligibleCandidate
+  ): Promise<{ claimToken: string; nextRetryAt: Date | null } | null> {
+    const now = new Date();
+    const leaseExpiresAt = new Date(now.getTime() + this.config.leaseDurationMs);
+    const claimToken = crypto.randomUUID();
+
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; nextRetryAt: Date | null }>
+      >`
+        SELECT n.id, n."nextRetryAt" AS "nextRetryAt"
+        FROM notifications n
+        INNER JOIN notification_outbox o
+          ON o."notificationId" = n.id AND o."adminId" = n."adminId"
+        WHERE o.id = ${candidate.outboxId}
+          AND n.id = ${candidate.notificationId}
+          AND n.status = 'RETRY_SCHEDULED'::"NotificationStatus"
+          AND o.status = 'PUBLISHED'::"NotificationOutboxStatus"
+          AND n."attemptCount" < n."maxAttempts"
+          AND n."acceptedAt" IS NULL
+          AND n."sentAt" IS NULL
+          AND n."deliveredAt" IS NULL
+          AND (n."expiresAt" IS NULL OR n."expiresAt" > ${now})
+          AND (o."claimToken" IS NULL OR o."leaseExpiresAt" IS NULL OR o."leaseExpiresAt" <= ${now})
+        FOR UPDATE OF o, n
+      `;
+
+      if (locked.length === 0) {
+        return null;
+      }
+
+      await tx.notificationOutbox.update({
+        where: { id: candidate.outboxId },
+        data: {
+          claimToken,
+          claimedAt: now,
+          leaseExpiresAt,
+        },
+      });
+
+      return { claimToken, nextRetryAt: locked[0].nextRetryAt };
+    });
+  }
+
+  private async reconcileRetryScheduledBatch(): Promise<OutboxReconciliationCycleResult> {
+    const candidates = await this.fetchEligibleRetryBatch();
+    if (candidates.length === 0) {
+      return {
+        scanned: 0,
+        alreadyExists: 0,
+        recreated: 0,
+        lookupFailed: 0,
+        recreateFailed: 0,
+        skippedIneligible: 0,
+      };
+    }
+
+    let alreadyExists = 0;
+    let recreated = 0;
+    let lookupFailed = 0;
+    let recreateFailed = 0;
+    let skippedIneligible = 0;
+
+    for (const candidate of candidates) {
+      const correlationId = buildSmsCorrelationId(candidate.notificationId);
+      let checkResult: { jobId: string; exists: boolean; state?: string };
+      try {
+        checkResult = await this.producer.checkJobExists(
+          {
+            notificationId: candidate.notificationId,
+            adminId: candidate.adminId,
+            correlationId,
+          },
+          this.config.redisOperationTimeoutMs
+        );
+      } catch (err) {
+        lookupFailed++;
+        logger.warn("Retry reconciliation Redis lookup failed; skipping", {
+          notificationId: candidate.notificationId,
+          error: sanitizeErrorMessage(err),
+        });
+        continue;
+      }
+
+      const isUsableExisting =
+        checkResult.exists &&
+        checkResult.state !== "completed" &&
+        checkResult.state !== "failed";
+
+      if (isUsableExisting) {
+        alreadyExists++;
+        continue;
+      }
+
+      const claimed = await this.claimRetryForReconciliation(candidate);
+      if (!claimed) {
+        skippedIneligible++;
+        continue;
+      }
+
+      try {
+        const delayMs = claimed.nextRetryAt
+          ? Math.max(0, claimed.nextRetryAt.getTime() - Date.now())
+          : 0;
+        await this.producer.enqueue(
+          {
+            notificationId: candidate.notificationId,
+            adminId: candidate.adminId,
+            correlationId,
+            delayMs,
+            priority: computeEffectiveBullMqPriority({
+              eventType: candidate.eventType,
+              dbPriority: candidate.dbPriority,
+              createdAt: candidate.createdAt,
+            }),
+          },
+          this.config.redisOperationTimeoutMs,
+          { replaceTerminalJob: true }
+        );
+        recreated++;
+        logger.info("Reconciled missing/terminal RETRY_SCHEDULED BullMQ job", {
+          notificationId: candidate.notificationId,
+          jobId: checkResult.jobId,
+          delayMs,
+        });
+      } catch (err) {
+        recreateFailed++;
+        logger.warn("Failed to recreate RETRY_SCHEDULED BullMQ job", {
+          notificationId: candidate.notificationId,
+          error: sanitizeErrorMessage(err),
+        });
+      } finally {
+        await this.releaseClaim(candidate.outboxId, claimed.claimToken).catch(() => {});
       }
     }
 

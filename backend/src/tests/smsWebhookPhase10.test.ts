@@ -2,6 +2,7 @@ import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import http from "node:http";
+import { Queue, UnrecoverableError, Worker } from "bullmq";
 import {
   CollectionShift,
   CollectionType,
@@ -17,7 +18,11 @@ import {
 import { getIstStartOfDay } from "../modules/rateChart/utils/dateUtils.js";
 import {
   BullMqSmsNotificationProducer,
+  parseRedisConnectionOptions,
 } from "../modules/notifications/queues/sms-notification.queue.js";
+import { SMS_QUEUE_NAMES } from "../modules/notifications/queues/notification-queues.config.js";
+import { OutboxReconciliationService } from "../modules/notifications/services/outbox-reconciliation.service.js";
+import { loadOutboxConfig } from "../modules/notifications/config/outbox.config.js";
 import {
   SmsGatewayWebhookService,
 } from "../modules/notifications/services/sms-gateway-webhook.service.js";
@@ -728,6 +733,147 @@ test("Phase 10 HTTP Express Endpoint: POST /api/v1/webhooks/sms-gateway verifies
     assert.equal(badResp.status, 401);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("Phase 10 Retry Recovery: OutboxReconciliationService recovers RETRY_SCHEDULED after webhook Redis outage and replaces terminal jobs without disturbing valid delayed/prioritized jobs", async () => {
+  const now = new Date();
+  const nowSec = Math.floor(now.getTime() / 1000);
+  const retryMsgId = `gw-msg-retry-rec-${Date.now()}`;
+
+  const retryNotif = await prisma.notification.create({
+    data: {
+      adminId: adminAId,
+      customerId: customerAId,
+      eventType: NotificationEventType.ADVANCE_ISSUED,
+      referenceId: `ref-retry-rec-${Date.now()}`,
+      recipientPhone: "+919876543210",
+      messageBody: "Advance retry recovery",
+      templateVersion: "v1.0.0",
+      status: NotificationStatus.PROCESSING,
+      priority: NotificationPriority.HIGH,
+      idempotencyKey: `idem-retry-rec-${Date.now()}`,
+      gatewayDeviceId: deviceAId,
+      gatewayMessageId: retryMsgId,
+      attemptCount: 1,
+      maxAttempts: 3,
+    },
+  });
+  await prisma.notificationOutbox.create({
+    data: {
+      adminId: adminAId,
+      notificationId: retryNotif.id,
+      status: "PUBLISHED",
+      publishedAt: now,
+    },
+  });
+  await prisma.notificationAttempt.create({
+    data: {
+      adminId: adminAId,
+      notificationId: retryNotif.id,
+      attemptNumber: 1,
+      gatewayDeviceId: deviceAId,
+      simSlot: 1,
+      reservedSegments: 1,
+      reservationStatus: SmsReservationStatus.RESERVED,
+      status: NotificationAttemptStatus.STARTED,
+      startedAt: now,
+    },
+  });
+
+  // 1. Simulate Redis failure right after webhook DB commit
+  const downProducer = new BullMqSmsNotificationProducer("redis://127.0.0.1:6399");
+  const webhookWithDownRedis = new SmsGatewayWebhookService({
+    prisma,
+    producer: downProducer,
+    webhookSecret: WEBHOOK_SECRET,
+  });
+
+  const failBody = JSON.stringify({
+    id: `evt-retry-rec-${Date.now()}`,
+    deviceId: deviceAExternalId,
+    event: "sms:failed",
+    payload: { messageId: retryMsgId, reason: "Temporary modem busy" },
+  });
+  const failSigned = signPayload(failBody, nowSec);
+  const res = await webhookWithDownRedis.handleWebhook({
+    rawBody: failBody,
+    signatureHeader: failSigned.sig,
+    timestampHeader: failSigned.ts,
+  });
+  await downProducer.close().catch(() => {});
+  assert.equal(res.outcome, "UPDATED_RETRY_SCHEDULED");
+
+  // 2. Subsequent Redis recovery via OutboxReconciliationService
+  const recon = new OutboxReconciliationService({
+    prisma,
+    producer,
+    config: {
+      ...loadOutboxConfig(),
+      reconciliationBatchSize: 100,
+      redisOperationTimeoutMs: 5000,
+    },
+  });
+
+  const dispatchQ = new Queue(SMS_QUEUE_NAMES.DISPATCH, {
+    connection: parseRedisConnectionOptions(TEST_REDIS_URL),
+  });
+  const jobId = `sms-notification-${retryNotif.id}`;
+  try {
+    const existing = await dispatchQ.getJob(jobId);
+    if (existing) await existing.remove();
+
+    // Concurrent reconciliation runs must not duplicate or fail
+    const [cycle1, cycle2] = await Promise.all([recon.runOnce(), recon.runOnce()]);
+    assert.ok(cycle1.recreated + cycle2.recreated >= 1);
+
+    const recoveredJob = await dispatchQ.getJob(jobId);
+    assert.ok(recoveredJob, "Missing RETRY_SCHEDULED job must be recreated");
+    const state1 = await recoveredJob.getState();
+    assert.ok(state1 === "delayed" || state1 === "waiting" || state1 === "prioritized");
+    assert.ok((recoveredJob.opts.delay ?? 0) > 0, "nextRetryAt delay must be preserved");
+
+    // Subsequent cycle must NOT replace valid delayed job
+    const cycle3 = await recon.runOnce();
+    assert.equal(cycle3.recreated, 0);
+
+    // 3. Seed a terminal failed job with the same ID and verify reconciliation replaces it
+    await recoveredJob.remove();
+    let resolveFailed!: () => void;
+    const failedDone = new Promise<void>((r) => {
+      resolveFailed = r;
+    });
+    const failWorker = new Worker(
+      SMS_QUEUE_NAMES.DISPATCH,
+      async () => {
+        throw new UnrecoverableError("previous terminal failure");
+      },
+      { connection: parseRedisConnectionOptions(TEST_REDIS_URL), concurrency: 1 }
+    );
+    failWorker.on("failed", (j) => {
+      if (j?.id === jobId) resolveFailed();
+    });
+    await dispatchQ.add(
+      "send-sms",
+      {
+        notificationId: retryNotif.id,
+        adminId: adminAId,
+        correlationId: `corr-${retryNotif.id}`,
+      },
+      { jobId, attempts: 1 }
+    );
+    await failedDone;
+    await failWorker.close();
+
+    const cycle4 = await recon.runOnce();
+    assert.ok(cycle4.recreated >= 1);
+    const replacedJob = await dispatchQ.getJob(jobId);
+    assert.ok(replacedJob);
+    const state2 = await replacedJob.getState();
+    assert.ok(state2 === "delayed" || state2 === "waiting" || state2 === "prioritized");
+    await replacedJob.remove().catch(() => {});
+  } finally {
+    await dispatchQ.close();
   }
 });
 
