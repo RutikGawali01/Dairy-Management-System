@@ -33,6 +33,16 @@ const SmsFailuresScreen = lazy(() =>
     default: m.SmsFailuresScreen,
   }))
 );
+const NotificationSettingsSection = lazy(() =>
+  import('../modules/notifications/components/NotificationSettingsSection').then((m) => ({
+    default: m.NotificationSettingsSection,
+  }))
+);
+const CustomerNotificationConsentSection = lazy(() =>
+  import('../modules/notifications/components/CustomerNotificationConsentSection').then((m) => ({
+    default: m.CustomerNotificationConsentSection,
+  }))
+);
 import { useLiveRateCalculator } from '../modules/rateChart/hooks/useLiveRateCalculator';
 import { CalculationSnapshotModal } from './CalculationSnapshotModal';
 import LanguageSelector from './LanguageSelector';
@@ -3477,6 +3487,10 @@ export default function Dashboard() {
                 </button>
               </div>
             </form>
+
+            <Suspense fallback={<div className="mt-6 p-4 text-xs text-slate-500">Loading notification settings...</div>}>
+              <NotificationSettingsSection />
+            </Suspense>
           </div>
         )}
 
@@ -3607,6 +3621,12 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
+
+              {editFarmerId && (
+                <Suspense fallback={<div className="pt-2 text-[11px] text-gray-500">Loading SMS consent...</div>}>
+                  <CustomerNotificationConsentSection customerId={editFarmerId} />
+                </Suspense>
+              )}
 
               <div className="flex gap-3 pt-2">
                 <button

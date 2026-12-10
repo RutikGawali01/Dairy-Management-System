@@ -7,6 +7,7 @@ import {
   sanitizeDlqFailureReason,
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
+import { isEventEnabledInSettings } from "./notification-settings.service.js";
 import { normalizePhoneNumberToE164 } from "../sms/validators/sms.schema.js";
 import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 
@@ -321,8 +322,8 @@ export class DlqRecoveryService {
         }),
       ]);
 
-      if (!settings?.smsEnabled) {
-        throw new ApiError(409, "Dairy SMS notifications are currently disabled", {
+      if (!isEventEnabledInSettings(settings, notif.eventType)) {
+        throw new ApiError(409, "Dairy SMS notifications or category are currently disabled", {
           code: "DAIRY_SMS_DISABLED",
         });
       }

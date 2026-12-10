@@ -121,7 +121,13 @@ test("Phase 8C: real BullMQ priority ordering and priority preservation across o
     },
   });
   await prisma.notificationSettings.create({
-    data: { adminId: admin.id, smsEnabled: true, paymentRecordedEnabled: true },
+    data: {
+      adminId: admin.id,
+      smsEnabled: true,
+      milkCollectionEnabled: true,
+      billSettledEnabled: true,
+      paymentRecordedEnabled: true,
+    },
   });
   await prisma.customerNotificationPreference.create({
     data: { adminId: admin.id, customerId: customer.id, smsConsent: true },
