@@ -24,6 +24,7 @@ import {
 } from "../rateChart/utils/dateUtils.js";
 import { MilkEntryAuditService } from "./services/milkEntryAudit.service.js";
 import { buildPaginationMeta, type PaginationQuery } from "../../utils/pagination.js";
+import { businessNotificationTriggerService } from "../notifications/services/business-notification-trigger.service.js";
 
 /**
  * ========================================
@@ -379,6 +380,24 @@ const createMilkEntry = async (adminId: string, payload: any) => {
       performedBy: adminId,
     });
 
+    await businessNotificationTriggerService.persistIfEligible(tx, {
+      adminId,
+      customerId: customer.id,
+      eventType: "MILK_COLLECTION_CREATED",
+      referenceId: created.id,
+      recipientPhone: customer.mobile,
+      buildPayload: (dairyName) => ({
+        dairyName,
+        collectionDate: created.date,
+        shift: created.shift === "EVENING" ? "EVENING" : "MORNING",
+        quantity: created.quantity,
+        fat: created.fat ?? 0,
+        snf: created.snf ?? null,
+        rate: created.rate ?? 0,
+        totalAmount: created.totalAmount ?? 0,
+      }),
+    });
+
     return created;
   });
 
@@ -555,7 +574,7 @@ const correctMilkEntry = async (
       },
     });
 
-    await MilkEntryAuditService.recordAudit(tx, {
+    const auditRecord = await MilkEntryAuditService.recordAudit(tx, {
       milkEntryId: id,
       adminId,
       customerId: existingEntry.customerId,
@@ -581,6 +600,25 @@ const correctMilkEntry = async (
       },
       reason: payload.reason,
       performedBy: adminId,
+    });
+
+    await businessNotificationTriggerService.persistIfEligible(tx, {
+      adminId,
+      customerId: existingEntry.customerId,
+      eventType: "MILK_COLLECTION_CORRECTED",
+      referenceId: auditRecord.id,
+      recipientPhone: existingEntry.customer.mobile,
+      buildPayload: (dairyName) => ({
+        dairyName,
+        collectionDate: updated.date,
+        shift: updated.shift === "EVENING" ? "EVENING" : "MORNING",
+        quantity: updated.quantity,
+        fat: updated.fat ?? 0,
+        snf: updated.snf ?? null,
+        rate: updated.rate ?? 0,
+        totalAmount: updated.totalAmount ?? 0,
+        previousAmount: existingEntry.totalAmount ?? null,
+      }),
     });
 
     return updated;
@@ -711,7 +749,7 @@ const reverseMilkEntry = async (adminId: string, id: string, reason: string) => 
       },
     });
 
-    await MilkEntryAuditService.recordAudit(tx, {
+    const auditRecord = await MilkEntryAuditService.recordAudit(tx, {
       milkEntryId: id,
       adminId,
       customerId: existingEntry.customerId,
@@ -726,6 +764,21 @@ const reverseMilkEntry = async (adminId: string, id: string, reason: string) => 
       },
       reason,
       performedBy: adminId,
+    });
+
+    await businessNotificationTriggerService.persistIfEligible(tx, {
+      adminId,
+      customerId: existingEntry.customerId,
+      eventType: "MILK_COLLECTION_REVERSED",
+      referenceId: auditRecord.id,
+      recipientPhone: existingEntry.customer.mobile,
+      buildPayload: (dairyName) => ({
+        dairyName,
+        collectionDate: existingEntry.date,
+        shift: existingEntry.shift === "EVENING" ? "EVENING" : "MORNING",
+        quantity: existingEntry.quantity,
+        reversedAmount: existingEntry.totalAmount ?? 0,
+      }),
     });
 
     return updated;
@@ -1060,6 +1113,10 @@ export const milkEntryService = {
   getSingleMilkEntry,
 
   createMilkEntry,
+
+  correctMilkEntry,
+
+  reverseMilkEntry,
 
   updateMilkEntry,
 

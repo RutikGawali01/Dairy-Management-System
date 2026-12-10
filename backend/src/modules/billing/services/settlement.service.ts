@@ -23,6 +23,7 @@ import {
   SettlementResponseDto,
 } from '../dto/settlement.dto.js';
 import { SettlementRecord } from '../types/billing.types.js';
+import { businessNotificationTriggerService } from '../../notifications/services/business-notification-trigger.service.js';
 
 const MoneyDecimal = Decimal.clone({
   precision: 40,
@@ -201,8 +202,8 @@ export class SettlementService {
         const lockKey = `${adminId}:${dto.farmerId}`;
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
 
-        const lockedCustomers = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT id FROM "Customer"
+        const lockedCustomers = await tx.$queryRaw<Array<{ id: string; mobile: string }>>`
+          SELECT id, mobile FROM "Customer"
           WHERE id = ${dto.farmerId} AND "adminId" = ${adminId}
           FOR UPDATE
         `;
@@ -723,6 +724,23 @@ export class SettlementService {
             settlementId: settlement.id,
             responseSnapshot: response as unknown as Prisma.InputJsonValue,
           },
+        });
+
+        await businessNotificationTriggerService.persistIfEligible(tx, {
+          adminId,
+          customerId: settlement.customerId,
+          eventType: 'BILL_SETTLED',
+          referenceId: settlement.id,
+          recipientPhone: lockedCustomers[0].mobile,
+          buildPayload: (dairyName) => ({
+            dairyName,
+            periodStartDate: period.startDate,
+            periodEndDate: period.endDate,
+            grossMilkAmount: response.settlementSummary.grossAmount,
+            feedDeduction: response.feedSummary.deducted,
+            advanceDeduction: response.advanceSummary.deducted,
+            netPayableAmount: response.settlementSummary.netPayable,
+          }),
         });
 
         return response;

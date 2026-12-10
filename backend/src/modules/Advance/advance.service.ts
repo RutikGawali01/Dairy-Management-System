@@ -7,6 +7,7 @@ import { cacheInvalidation } from "../../services/cacheInvalidation.service.js";
 
 import { generateAdvanceNumber }
 from "./advance.utils.js";
+import { businessNotificationTriggerService } from "../notifications/services/business-notification-trigger.service.js";
 
 /**
  * =====================================================
@@ -85,7 +86,7 @@ if (
             },
           });
 
-        await tx.advanceTransaction.create({
+        const issuedTx = await tx.advanceTransaction.create({
           data: {
 
             advanceId:
@@ -103,6 +104,32 @@ if (
             createdBy:
               adminId,
           },
+        });
+
+        const balanceAgg = await tx.advance.aggregate({
+          where: {
+            adminId,
+            customerId: data.customerId,
+            status: { in: ["ACTIVE", "PARTIALLY_RECOVERED"] },
+          },
+          _sum: { pendingAmount: true },
+        });
+        const authoritativeBalance = Number(
+          balanceAgg._sum.pendingAmount ?? advance.pendingAmount
+        );
+
+        await businessNotificationTriggerService.persistIfEligible(tx, {
+          adminId,
+          customerId: data.customerId,
+          eventType: "ADVANCE_ISSUED",
+          referenceId: issuedTx.id,
+          recipientPhone: customer.mobile,
+          buildPayload: (dairyName) => ({
+            dairyName,
+            advanceAmount: Number(advance.originalAmount),
+            outstandingBalance: authoritativeBalance,
+            transactionDate: advance.givenDate,
+          }),
         });
 
         return advance;
@@ -430,6 +457,14 @@ export const addRepayment =
 
               adminId,
             },
+
+            include: {
+              customer: {
+                select: {
+                  mobile: true,
+                },
+              },
+            },
           });
 
         if (!advance) {
@@ -477,7 +512,7 @@ export const addRepayment =
             ? "CLOSED"
             : "PARTIALLY_RECOVERED";
 
-        await tx.advanceTransaction.create({
+        const repaymentTx = await tx.advanceTransaction.create({
           data: {
 
             advanceId,
@@ -513,6 +548,32 @@ export const addRepayment =
               status,
             },
           });
+
+        const balanceAgg = await tx.advance.aggregate({
+          where: {
+            adminId,
+            customerId: advance.customerId,
+            status: { in: ["ACTIVE", "PARTIALLY_RECOVERED"] },
+          },
+          _sum: { pendingAmount: true },
+        });
+        const remainingBalance = Number(
+          balanceAgg._sum.pendingAmount ?? remainingPending
+        );
+
+        await businessNotificationTriggerService.persistIfEligible(tx, {
+          adminId,
+          customerId: advance.customerId,
+          eventType: "ADVANCE_REPAID",
+          referenceId: repaymentTx.id,
+          recipientPhone: advance.customer.mobile,
+          buildPayload: (dairyName) => ({
+            dairyName,
+            repaidAmount: Number(data.amount),
+            remainingBalance,
+            transactionDate: repaymentTx.createdAt,
+          }),
+        });
 
         return updatedAdvance;
       }

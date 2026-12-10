@@ -8,6 +8,7 @@ import morgan from "morgan";
 import routes from "./routes/index.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
 import assistantGatewayRoutes from "./modules/ai/assistant-voice.routes.js";
+import smsGatewayWebhookRoutes from "./modules/notifications/routes/sms-gateway-webhook.routes.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
 import errorMiddleware from "./middleware/error.middleware.js";
 import { requestMetricsMiddleware } from "./utils/requestMetrics.js";
@@ -55,6 +56,12 @@ app.use(
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Request-ID"],
   })
+);
+
+app.use(
+  "/api/v1/webhooks",
+  helmet(),
+  smsGatewayWebhookRoutes
 );
 
 app.use(express.json());
