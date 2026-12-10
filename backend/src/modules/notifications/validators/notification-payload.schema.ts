@@ -138,6 +138,13 @@ const dateInputSchema = (fieldName: string) =>
   });
 
 const shiftSchema = z.enum(["MORNING", "EVENING"]);
+const paymentModeSchema = z.enum([
+  "CASH",
+  "ONLINE",
+  "UPI",
+  "BANK_TRANSFER",
+  "CREDIT",
+]);
 const collectionTypeSchema = z
   .enum(["FIXED_RATE", "FAT_BASED", "FAT_SNF_BASED"])
   .optional();
@@ -246,6 +253,23 @@ export const billSettledPayloadSchema = z
     }
   });
 
+export const paymentRecordedPayloadSchema = z.object({
+  dairyName: singleLineTextSchema("dairyName", 80),
+  paymentAmount: decimalSchema("paymentAmount", { allowZero: false }),
+  paymentMode: paymentModeSchema,
+  remainingPayableBalance: decimalSchema("remainingPayableBalance", { allowZero: true }),
+  paymentDate: dateInputSchema("paymentDate"),
+});
+
+export const paymentReversedPayloadSchema = z.object({
+  dairyName: singleLineTextSchema("dairyName", 80),
+  reversedAmount: decimalSchema("reversedAmount", { allowZero: false }),
+  updatedOutstandingBalance: decimalSchema("updatedOutstandingBalance", {
+    allowZero: true,
+  }),
+  reversalDate: dateInputSchema("reversalDate"),
+});
+
 export const dailyMilkSummaryPayloadSchema = z.object({
   dairyName: singleLineTextSchema("dairyName", 80),
   summaryDate: dateInputSchema("summaryDate"),
@@ -265,6 +289,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMAS: {
   ADVANCE_ISSUED: advanceIssuedPayloadSchema,
   ADVANCE_REPAID: advanceRepaidPayloadSchema,
   BILL_SETTLED: billSettledPayloadSchema,
+  PAYMENT_RECORDED: paymentRecordedPayloadSchema,
+  PAYMENT_REVERSED: paymentReversedPayloadSchema,
   DAILY_MILK_SUMMARY: dailyMilkSummaryPayloadSchema,
 };
-

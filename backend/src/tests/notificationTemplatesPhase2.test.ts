@@ -82,6 +82,19 @@ const SAMPLE_PAYLOADS: NotificationPayloadMap = {
     advanceDeduction: "500",
     netPayableAmount: "6800",
   },
+  [NOTIFICATION_EVENTS.PAYMENT_RECORDED]: {
+    dairyName: "Sai Dairy",
+    paymentAmount: "5000",
+    paymentMode: "UPI",
+    remainingPayableBalance: "1200",
+    paymentDate: "2026-12-08",
+  },
+  [NOTIFICATION_EVENTS.PAYMENT_REVERSED]: {
+    dairyName: "Sai Dairy",
+    reversedAmount: "5000",
+    updatedOutstandingBalance: "6200",
+    reversalDate: "2026-12-08",
+  },
   [NOTIFICATION_EVENTS.DAILY_MILK_SUMMARY]: {
     dairyName: "Sai Dairy",
     summaryDate: "2026-12-08",
@@ -92,9 +105,9 @@ const SAMPLE_PAYLOADS: NotificationPayloadMap = {
   },
 };
 
-test("Event registry: 8 supported events, 3 languages, 24 unique template functions, exact priorities", () => {
-  assert.equal(SUPPORTED_NOTIFICATION_EVENTS.length, 8);
-  assert.equal(new Set(SUPPORTED_NOTIFICATION_EVENTS).size, 8);
+test("Event registry: exactly 10 events, 3 languages, 30 unique template functions, exact priorities", () => {
+  assert.equal(SUPPORTED_NOTIFICATION_EVENTS.length, 10);
+  assert.equal(new Set(SUPPORTED_NOTIFICATION_EVENTS).size, 10);
   assert.equal(SUPPORTED_NOTIFICATION_LANGUAGES.length, 3);
 
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.MILK_COLLECTION_CREATED, "NORMAL");
@@ -104,6 +117,8 @@ test("Event registry: 8 supported events, 3 languages, 24 unique template functi
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.ADVANCE_ISSUED, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.ADVANCE_REPAID, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.BILL_SETTLED, "HIGH");
+  assert.equal(NOTIFICATION_EVENT_PRIORITIES.PAYMENT_RECORDED, "HIGH");
+  assert.equal(NOTIFICATION_EVENT_PRIORITIES.PAYMENT_REVERSED, "HIGH");
   assert.equal(NOTIFICATION_EVENT_PRIORITIES.DAILY_MILK_SUMMARY, "NORMAL");
 
   const registeredFns = new Set<unknown>();
@@ -116,7 +131,7 @@ test("Event registry: 8 supported events, 3 languages, 24 unique template functi
       registeredFns.add(fn);
     }
   }
-  assert.equal(registeredFns.size, 24);
+  assert.equal(registeredFns.size, 30);
 });
 
 test("All 30 event-language combinations render deterministically without placeholders", () => {
@@ -149,7 +164,7 @@ test("All 30 event-language combinations render deterministically without placeh
   }
 });
 
-test("English milk & bill settled templates match expected concise GSM-7 format", () => {
+test("English milk & payment templates match expected concise GSM-7 format", () => {
   const milk = renderNotification({
     event: NOTIFICATION_EVENTS.MILK_COLLECTION_CREATED,
     language: "en",
@@ -162,17 +177,17 @@ test("English milk & bill settled templates match expected concise GSM-7 format"
   assert.equal(milk.encoding, "GSM_7");
   assert.equal(milk.segmentCount, 1);
 
-  const bill = renderNotification({
-    event: NOTIFICATION_EVENTS.BILL_SETTLED,
+  const payment = renderNotification({
+    event: NOTIFICATION_EVENTS.PAYMENT_RECORDED,
     language: "en",
-    payload: SAMPLE_PAYLOADS.BILL_SETTLED,
+    payload: SAMPLE_PAYLOADS.PAYMENT_RECORDED,
   });
   assert.equal(
-    bill.message,
-    "Sai Dairy\nBill: 01/12/26-10/12/26\nMilk: Rs.8500\nFeed Ded: Rs.1200\nAdv Ded: Rs.500\nNet Payable: Rs.6800"
+    payment.message,
+    "Sai Dairy\nPayment: Rs.5000\nMode: UPI\nRemaining: Rs.1200\nDate: 08/12/26"
   );
-  assert.equal(bill.encoding, "GSM_7");
-  assert.equal(bill.segmentCount, 1);
+  assert.equal(payment.encoding, "GSM_7");
+  assert.equal(payment.segmentCount, 1);
 });
 
 test("Edge cases: FAT-only, zero balances, shift-only daily summary, payment modes, IST date, sanitization", () => {
@@ -247,27 +262,24 @@ test("Edge cases: FAT-only, zero balances, shift-only daily summary, payment mod
   assert.equal(sanitized.message.split("\n").length, 4);
   assert.ok(sanitized.message.startsWith("Sai Total: Rs.9999 Dairy\n"));
   assert.ok(sanitized.message.includes("Remaining Due: Rs.0"));
+
+  // Bank transfer & Cash payment modes in Marathi/Hindi
+  const mrBank = renderNotification({
+    event: NOTIFICATION_EVENTS.PAYMENT_RECORDED,
+    language: "mr",
+    payload: {
+      dairyName: "साई डेअरी",
+      paymentAmount: "2500",
+      paymentMode: "BANK_TRANSFER",
+      remainingPayableBalance: "0",
+      paymentDate: "2026-12-08",
+    },
+  });
+  assert.ok(mrBank.message.includes("बँक ट्रान्सफर"));
+  assert.ok(mrBank.message.includes("बाकी: रु.0"));
 });
 
-test("Validation rejects unsupported event/language (including removed payment events), invalid numbers, invalid dates, missing SNF", () => {
-  assert.throws(
-    () =>
-      renderNotification({
-        event: "PAYMENT_RECORDED" as NotificationEvent,
-        payload: {} as any,
-      }),
-    (err: any) => err.code === "UNSUPPORTED_NOTIFICATION_EVENT"
-  );
-
-  assert.throws(
-    () =>
-      renderNotification({
-        event: "PAYMENT_REVERSED" as NotificationEvent,
-        payload: {} as any,
-      }),
-    (err: any) => err.code === "UNSUPPORTED_NOTIFICATION_EVENT"
-  );
-
+test("Validation rejects unsupported event/language, invalid numbers, invalid dates, missing SNF for FAT_SNF_BASED", () => {
   assert.throws(
     () =>
       renderNotification({
@@ -409,5 +421,33 @@ test("SMS segment calculator: GSM-7, extension chars, UCS-2, supplementary Unico
   assert.equal(emoji.encoding, "UCS_2");
   assert.equal(emoji.characterCount, 12);
   assert.equal(emoji.segmentCount, 1);
-});
 
+  // Multipart boundaries: GSM-7 (153 * 2 = 306 vs 307) and UCS-2 (67 * 2 = 134 vs 135)
+  const gsm306 = calculateSmsSegments("a".repeat(306));
+  assert.equal(gsm306.segmentCount, 2);
+  const gsm307 = calculateSmsSegments("a".repeat(307));
+  assert.equal(gsm307.segmentCount, 3);
+
+  const ucs134 = calculateSmsSegments("अ".repeat(134));
+  assert.equal(ucs134.segmentCount, 2);
+  const ucs135 = calculateSmsSegments("अ".repeat(135));
+  assert.equal(ucs135.segmentCount, 3);
+
+  // Marathi/Hindi combining characters (virama + matra each count as UTF-16 code units)
+  const devanagariCombined = "काष्टक्र"; // क+ा (2), ष+्+ट (3), क+्+र (3) = 8 code units
+  const combinedSeg = calculateSmsSegments(devanagariCombined);
+  assert.equal(combinedSeg.encoding, "UCS_2");
+  assert.equal(combinedSeg.characterCount, devanagariCombined.length);
+  assert.equal(combinedSeg.segmentCount, 1);
+
+  // Long multipart messages (400+ chars)
+  const longGsm = calculateSmsSegments("DairyFlow ".repeat(45)); // 450 GSM-7 septets -> ceil(450/153) = 3
+  assert.equal(longGsm.encoding, "GSM_7");
+  assert.equal(longGsm.segmentCount, 3);
+  assert.equal(longGsm.exceedsPreferredBudget, true);
+
+  const longUcs = calculateSmsSegments("डेअरीफ्लो ".repeat(45)); // 450 code units -> ceil(450/67) = 7
+  assert.equal(longUcs.encoding, "UCS_2");
+  assert.equal(longUcs.segmentCount, 7);
+  assert.equal(longUcs.exceedsPreferredBudget, true);
+});
