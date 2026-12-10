@@ -23,6 +23,7 @@ import type { SmsProvider } from "../sms/providers/sms-provider.interface.js";
 import type { SmsConfig, SmsDeliveryStatus } from "../sms/types/sms.types.js";
 import { calculateSmsSegments } from "../utils/sms-segment-calculator.js";
 import { computeRetryDelayMs } from "../utils/sms-retry.strategy.js";
+import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 import { SmsUsageService } from "../services/sms-usage.service.js";
 
 export interface SmsReconciliationWorkerConfig {
@@ -513,6 +514,9 @@ export class SmsReconciliationWorkerService {
         }
         return {
           outcome: "RECONCILED_RETRY_SCHEDULED" as const,
+          eventType: current.eventType,
+          dbPriority: current.priority,
+          createdAt: current.createdAt,
         };
       }
 
@@ -536,11 +540,20 @@ export class SmsReconciliationWorkerService {
         .catch(() => {});
     } else if (outcomeResult.outcome === "RECONCILED_RETRY_SCHEDULED") {
       await this.producer
-        .enqueue({
-          notificationId,
-          adminId,
-          correlationId,
-        })
+        .enqueue(
+          {
+            notificationId,
+            adminId,
+            correlationId,
+            priority: computeEffectiveBullMqPriority({
+              eventType: outcomeResult.eventType,
+              dbPriority: outcomeResult.dbPriority,
+              createdAt: outcomeResult.createdAt,
+            }),
+          },
+          5000,
+          { replaceTerminalJob: true }
+        )
         .catch(() => {});
     }
 

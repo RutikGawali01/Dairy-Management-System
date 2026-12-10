@@ -1,5 +1,9 @@
 import crypto from "crypto";
-import { type PrismaClient } from "@prisma/client";
+import {
+  NotificationEventType,
+  NotificationPriority,
+  type PrismaClient,
+} from "@prisma/client";
 import logger from "../../../config/logger.js";
 import { loadOutboxConfig, type OutboxConfig } from "../config/outbox.config.js";
 import {
@@ -7,6 +11,7 @@ import {
   BullMqSmsNotificationProducer,
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
+import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 
 export interface OutboxReconciliationCycleResult {
   scanned: number;
@@ -21,6 +26,9 @@ interface EligibleCandidate {
   outboxId: string;
   notificationId: string;
   adminId: string;
+  eventType: NotificationEventType;
+  dbPriority: NotificationPriority;
+  createdAt: Date;
 }
 
 function sanitizeErrorMessage(err: unknown): string {
@@ -136,7 +144,10 @@ export class OutboxReconciliationService {
           SELECT
             o.id AS "outboxId",
             n.id AS "notificationId",
-            n."adminId" AS "adminId"
+            n."adminId" AS "adminId",
+            n."eventType" AS "eventType",
+            n.priority AS "dbPriority",
+            n."createdAt" AS "createdAt"
           FROM notifications n
           INNER JOIN notification_outbox o
             ON o."notificationId" = n.id AND o."adminId" = n."adminId"
@@ -161,7 +172,10 @@ export class OutboxReconciliationService {
           SELECT
             o.id AS "outboxId",
             n.id AS "notificationId",
-            n."adminId" AS "adminId"
+            n."adminId" AS "adminId",
+            n."eventType" AS "eventType",
+            n.priority AS "dbPriority",
+            n."createdAt" AS "createdAt"
           FROM notifications n
           INNER JOIN notification_outbox o
             ON o."notificationId" = n.id AND o."adminId" = n."adminId"
@@ -317,6 +331,11 @@ export class OutboxReconciliationService {
             notificationId: candidate.notificationId,
             adminId: candidate.adminId,
             correlationId,
+            priority: computeEffectiveBullMqPriority({
+              eventType: candidate.eventType,
+              dbPriority: candidate.dbPriority,
+              createdAt: candidate.createdAt,
+            }),
           },
           this.config.redisOperationTimeoutMs
         );

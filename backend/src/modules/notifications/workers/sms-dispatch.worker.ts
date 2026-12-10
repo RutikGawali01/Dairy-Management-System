@@ -15,6 +15,7 @@ import {
   computeNextIstQuotaWindow,
   computeRetryDelayMs,
 } from "../utils/sms-retry.strategy.js";
+import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 import {
   SMS_QUEUE_NAMES,
   loadSmsQueueConfig,
@@ -285,7 +286,14 @@ export class SmsDispatchWorkerService {
       },
       orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
       take: Math.min(Math.max(1, batchSize), 200),
-      select: { id: true, adminId: true, expiresAt: true },
+      select: {
+        id: true,
+        adminId: true,
+        expiresAt: true,
+        eventType: true,
+        priority: true,
+        createdAt: true,
+      },
     });
 
     let requeued = 0;
@@ -310,6 +318,11 @@ export class SmsDispatchWorkerService {
           notificationId: row.id,
           adminId: row.adminId,
           correlationId: buildSmsCorrelationId(row.id),
+          priority: computeEffectiveBullMqPriority({
+            eventType: row.eventType,
+            dbPriority: row.priority,
+            createdAt: row.createdAt,
+          }),
         },
         5000,
         { replaceTerminalJob: true }

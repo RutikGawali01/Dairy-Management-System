@@ -44,6 +44,7 @@ export interface EnqueueSmsNotificationInput {
   notificationId: string;
   adminId: string;
   correlationId?: string;
+  priority?: number;
 }
 
 export interface EnqueueSmsNotificationResult {
@@ -276,8 +277,16 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
         }
       }
 
+      const safePriority =
+        data.priority !== undefined && Number.isFinite(data.priority)
+          ? Math.max(1, Math.floor(data.priority))
+          : undefined;
+
       const added = await Promise.race([
-        queue.add(SMS_JOB_NAMES.SEND_SMS, payload, { jobId }),
+        queue.add(SMS_JOB_NAMES.SEND_SMS, payload, {
+          jobId,
+          ...(safePriority !== undefined ? { priority: safePriority } : {}),
+        }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error(`Redis queue.add timed out after ${timeoutMs}ms`)),

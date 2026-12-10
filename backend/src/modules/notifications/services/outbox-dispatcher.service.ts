@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import {
+  NotificationEventType,
   NotificationOutboxStatus,
+  NotificationPriority,
   NotificationStatus,
   type PrismaClient,
 } from "@prisma/client";
@@ -15,6 +17,7 @@ import {
   BullMqSmsNotificationProducer,
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
+import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 
 interface ClaimedOutboxItem {
   outboxId: string;
@@ -22,6 +25,9 @@ interface ClaimedOutboxItem {
   adminId: string;
   publishAttemptCount: number;
   claimToken: string;
+  eventType: NotificationEventType;
+  dbPriority: NotificationPriority;
+  createdAt: Date;
 }
 
 export interface OutboxDispatchCycleResult {
@@ -141,6 +147,11 @@ export class OutboxDispatcherService {
             notificationId: item.notificationId,
             adminId: item.adminId,
             correlationId: buildSmsCorrelationId(item.notificationId),
+            priority: computeEffectiveBullMqPriority({
+              eventType: item.eventType,
+              dbPriority: item.dbPriority,
+              createdAt: item.createdAt,
+            }),
           },
           this.config.redisOperationTimeoutMs,
           { replaceTerminalJob: true }
@@ -181,13 +192,19 @@ export class OutboxDispatcherService {
           notificationId: string;
           adminId: string;
           publishAttemptCount: number;
+          eventType: NotificationEventType;
+          dbPriority: NotificationPriority;
+          createdAt: Date;
         }>
       >`
         SELECT
           o.id AS "outboxId",
           o."notificationId" AS "notificationId",
           o."adminId" AS "adminId",
-          o."publishAttemptCount" AS "publishAttemptCount"
+          o."publishAttemptCount" AS "publishAttemptCount",
+          n."eventType" AS "eventType",
+          n.priority AS "dbPriority",
+          n."createdAt" AS "createdAt"
         FROM notification_outbox o
         INNER JOIN notifications n
           ON n.id = o."notificationId" AND n."adminId" = o."adminId"
@@ -225,6 +242,9 @@ export class OutboxDispatcherService {
           adminId: row.adminId,
           publishAttemptCount: row.publishAttemptCount,
           claimToken,
+          eventType: row.eventType,
+          dbPriority: row.dbPriority,
+          createdAt: row.createdAt,
         });
       }
 

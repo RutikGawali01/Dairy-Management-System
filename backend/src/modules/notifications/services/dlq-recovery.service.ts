@@ -8,6 +8,7 @@ import {
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
 import { normalizePhoneNumberToE164 } from "../sms/validators/sms.schema.js";
+import { computeEffectiveBullMqPriority } from "../utils/sms-priority.strategy.js";
 
 const MAX_LIFETIME_RETRY_CEILING = 10;
 
@@ -360,6 +361,9 @@ export class DlqRecoveryService {
         notificationId,
         previousAttemptCount: notif.attemptCount,
         newMaxAttempts,
+        eventType: notif.eventType,
+        dbPriority: notif.priority,
+        createdAt: notif.createdAt,
       };
     });
 
@@ -380,6 +384,11 @@ export class DlqRecoveryService {
             notificationId: txResult.notificationId,
             adminId,
             correlationId: buildSmsCorrelationId(txResult.notificationId),
+            priority: computeEffectiveBullMqPriority({
+              eventType: txResult.eventType,
+              dbPriority: txResult.dbPriority,
+              createdAt: txResult.createdAt,
+            }),
           },
           5000,
           { replaceTerminalJob: true }
