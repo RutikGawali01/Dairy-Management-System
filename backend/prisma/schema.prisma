@@ -1057,14 +1057,23 @@ enum NotificationOutboxStatus {
   FAILED
 }
 
+enum SmsReservationStatus {
+  RESERVED
+  COMMITTED
+  RELEASED
+  UNCERTAIN
+}
+
 model SmsGatewayDevice {
-  id               String  @id @default(cuid())
-  adminId          String
-  admin            Admin   @relation(fields: [adminId], references: [id], onDelete: Restrict)
-  name             String
-  gatewayScope     String
-  externalDeviceId String
-  isActive         Boolean @default(false)
+  id                String  @id @default(cuid())
+  adminId           String
+  admin             Admin   @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  name              String
+  gatewayScope      String
+  externalDeviceId  String
+  simSlot           Int     @default(1)
+  dailySegmentLimit Int?
+  isActive          Boolean @default(false)
 
   notifications Notification[]
   attempts      NotificationAttempt[]
@@ -1121,15 +1130,18 @@ model Notification {
 }
 
 model NotificationAttempt {
-  id              String                    @id @default(cuid())
-  adminId         String
-  admin           Admin                     @relation(fields: [adminId], references: [id], onDelete: Restrict)
-  notificationId  String
-  notification    Notification              @relation(fields: [adminId, notificationId], references: [adminId, id], onDelete: Restrict)
-  attemptNumber   Int
-  gatewayDeviceId String?
-  gatewayDevice   SmsGatewayDevice?         @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
-  status          NotificationAttemptStatus
+  id                String                    @id @default(cuid())
+  adminId           String
+  admin             Admin                     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  notificationId    String
+  notification      Notification              @relation(fields: [adminId, notificationId], references: [adminId, id], onDelete: Restrict)
+  attemptNumber     Int
+  gatewayDeviceId   String?
+  gatewayDevice     SmsGatewayDevice?         @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
+  simSlot           Int                       @default(1)
+  reservedSegments  Int                       @default(0)
+  reservationStatus SmsReservationStatus?
+  status            NotificationAttemptStatus
   errorCode       String?
   errorMessage    String?                   @db.Text
   durationMs      Int?
@@ -1206,17 +1218,22 @@ model CustomerNotificationPreference {
 }
 
 model SmsUsage {
-  id              String           @id @default(cuid())
-  adminId         String
-  admin           Admin            @relation(fields: [adminId], references: [id], onDelete: Restrict)
-  gatewayDeviceId String
-  gatewayDevice   SmsGatewayDevice @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
-  usageDate       DateTime         @db.Date
-  segmentCount    Int              @default(0)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                     String           @id @default(cuid())
+  adminId                String
+  admin                  Admin            @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  gatewayDeviceId        String
+  gatewayDevice          SmsGatewayDevice @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
+  simSlot                Int              @default(1)
+  usageDate              DateTime         @db.Date
+  segmentCount           Int              @default(0)
+  reservedSegments       Int              @default(0)
+  failedTransmissions    Int              @default(0)
+  uncertainTransmissions Int              @default(0)
+  dailyLimitSnapshot     Int?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
-  @@unique([adminId, gatewayDeviceId, usageDate])
+  @@unique([adminId, gatewayDeviceId, simSlot, usageDate])
   @@index([adminId, usageDate])
   @@map("sms_usage")
 }

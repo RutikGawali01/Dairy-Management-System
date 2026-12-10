@@ -3,12 +3,14 @@ import {
   NotificationAttemptStatus,
   NotificationEventType,
   NotificationStatus,
+  SmsReservationStatus,
   type NotificationSettings,
   type PrismaClient,
 } from "@prisma/client";
 import logger from "../../../config/logger.js";
 import { getIstStartOfDay } from "../../rateChart/utils/dateUtils.js";
 import { assertValidNotificationTransition } from "../constants/notification-lifecycle.js";
+import { SmsUsageService } from "../services/sms-usage.service.js";
 import {
   computeNextIstQuotaWindow,
   computeRetryDelayMs,
@@ -37,6 +39,7 @@ import { calculateSmsSegments } from "../utils/sms-segment-calculator.js";
 export interface SmsQuotaCheckInput {
   adminId: string;
   gatewayDeviceId: string;
+  simSlot?: number;
   usageDate: Date;
   requiredSegments: number;
 }
@@ -58,22 +61,24 @@ export class DatabaseSmsDailyQuotaChecker implements SmsQuotaChecker {
     allowed: boolean;
     reason?: string;
   }> {
+    const simSlot = input.simSlot ?? 1;
     const usage = await this.prisma.smsUsage.findUnique({
       where: {
-        adminId_gatewayDeviceId_usageDate: {
+        adminId_gatewayDeviceId_simSlot_usageDate: {
           adminId: input.adminId,
           gatewayDeviceId: input.gatewayDeviceId,
+          simSlot,
           usageDate: input.usageDate,
         },
       },
-      select: { segmentCount: true },
+      select: { segmentCount: true, reservedSegments: true },
     });
 
-    const usedSegments = usage?.segmentCount ?? 0;
-    if (usedSegments + input.requiredSegments > this.dailySegmentLimit) {
+    const usedOrReserved = (usage?.segmentCount ?? 0) + (usage?.reservedSegments ?? 0);
+    if (usedOrReserved + input.requiredSegments > this.dailySegmentLimit) {
       return {
         allowed: false,
-        reason: `Daily SMS segment limit exceeded (${usedSegments} + ${input.requiredSegments} > ${this.dailySegmentLimit})`,
+        reason: `Daily SMS segment limit exceeded (${usedOrReserved} + ${input.requiredSegments} > ${this.dailySegmentLimit})`,
       };
     }
 
@@ -185,6 +190,7 @@ export class SmsDispatchWorkerService {
   private readonly smsConfig: SmsConfig;
   private readonly workerConfig: SmsWorkerConfig;
   private readonly quotaChecker?: SmsQuotaChecker;
+  private readonly usageService: SmsUsageService;
   private readonly onAdminAlert?: (alert: GatewayAdminAlert) => void | Promise<void>;
   private worker: Worker<SmsJobData, ProcessSmsJobResult> | null = null;
 
@@ -203,12 +209,8 @@ export class SmsDispatchWorkerService {
     this.provider = params.provider ?? createSmsProvider(this.smsConfig);
     this.workerConfig = params.workerConfig ?? loadSmsWorkerConfig();
     this.onAdminAlert = params.onAdminAlert;
-    this.quotaChecker =
-      params.quotaChecker ??
-      new DatabaseSmsDailyQuotaChecker(
-        this.prisma,
-        this.smsConfig.dailySegmentLimit ?? 100
-      );
+    this.usageService = new SmsUsageService(this.prisma);
+    this.quotaChecker = params.quotaChecker;
   }
 
   start(): void {
@@ -370,6 +372,10 @@ export class SmsDispatchWorkerService {
               durationMs: Math.max(0, now.getTime() - activeAttempt.startedAt.getTime()),
             },
           });
+          await this.usageService.markReservationUncertainInTx(tx, {
+            attemptId: activeAttempt.id,
+            usageDate: getIstStartOfDay(now),
+          });
         }
         await tx.notification.update({
           where: { id: notificationId },
@@ -516,25 +522,29 @@ export class SmsDispatchWorkerService {
         };
       }
 
-      // 8. Compute segment count for optional quota check & usage tracking
+      // 8. Compute segment count & atomically verify + reserve quota per device and SIM
       const seg = calculateSmsSegments(notif.messageBody);
+      const usageDate = getIstStartOfDay(now);
+      const simSlot = this.smsConfig.simNumber ?? activeDevice.simSlot ?? 1;
+      const configuredLimit =
+        activeDevice.dailySegmentLimit ?? this.smsConfig.dailySegmentLimit ?? 100;
+
       if (this.quotaChecker) {
-        const usageDate = getIstStartOfDay(now);
-        const quota = await this.quotaChecker.hasRemainingQuota({
+        const customQuota = await this.quotaChecker.hasRemainingQuota({
           adminId,
           gatewayDeviceId: activeDevice.id,
+          simSlot,
           usageDate,
           requiredSegments: seg.segmentCount,
         });
-        if (!quota.allowed) {
+        if (!customQuota.allowed) {
           assertValidNotificationTransition(
             notif.status,
             NotificationStatus.RETRY_SCHEDULED
           );
-          const msg = quota.reason || "Daily SMS quota exceeded";
+          const msg = customQuota.reason || "Daily SMS quota exceeded";
           const nextRetryAt = computeNextIstQuotaWindow(now);
 
-          // Defer to next IST quota window WITHOUT consuming Notification.attemptCount
           await tx.notification.update({
             where: { id: notificationId },
             data: {
@@ -554,7 +564,43 @@ export class SmsDispatchWorkerService {
         }
       }
 
-      // 8. Atomically claim notification and create STARTED attempt
+      const reservation = await this.usageService.reserveQuotaInTx(tx, {
+        adminId,
+        gatewayDeviceId: activeDevice.id,
+        simSlot,
+        usageDate,
+        requiredSegments: seg.segmentCount,
+        configuredLimit,
+      });
+
+      if (!reservation.allowed) {
+        assertValidNotificationTransition(
+          notif.status,
+          NotificationStatus.RETRY_SCHEDULED
+        );
+        const msg = reservation.reason || "Daily SMS quota exceeded";
+        const nextRetryAt = computeNextIstQuotaWindow(now);
+
+        // Defer to next IST quota window WITHOUT consuming Notification.attemptCount
+        await tx.notification.update({
+          where: { id: notificationId },
+          data: {
+            status: NotificationStatus.RETRY_SCHEDULED,
+            nextRetryAt,
+            lastErrorCode: "QUOTA_EXCEEDED",
+            lastErrorMessage: msg,
+          },
+        });
+
+        return {
+          action: "DEFER" as const,
+          code: "QUOTA_EXCEEDED",
+          message: msg,
+          nextRetryAt,
+        };
+      }
+
+      // 8b. Atomically claim notification and create STARTED attempt linked to reservation
       assertValidNotificationTransition(
         notif.status,
         NotificationStatus.PROCESSING
@@ -578,6 +624,9 @@ export class SmsDispatchWorkerService {
           notificationId,
           attemptNumber,
           gatewayDeviceId: activeDevice.id,
+          simSlot,
+          reservedSegments: seg.segmentCount,
+          reservationStatus: SmsReservationStatus.RESERVED,
           status: NotificationAttemptStatus.STARTED,
           startedAt: now,
         },
@@ -755,23 +804,12 @@ export class SmsDispatchWorkerService {
           },
         });
 
-        await tx.smsUsage.upsert({
-          where: {
-            adminId_gatewayDeviceId_usageDate: {
-              adminId,
-              gatewayDeviceId: claimResult.gatewayDeviceId,
-              usageDate,
-            },
-          },
-          create: {
-            adminId,
-            gatewayDeviceId: claimResult.gatewayDeviceId,
-            usageDate,
-            segmentCount: claimResult.segments,
-          },
-          update: {
-            segmentCount: { increment: claimResult.segments },
-          },
+        await this.usageService.commitReservationInTx(tx, {
+          attemptId: claimResult.attemptId,
+          usageDate,
+          fallbackSegments: claimResult.segments,
+          fallbackAdminId: adminId,
+          fallbackGatewayDeviceId: claimResult.gatewayDeviceId,
         });
       });
 
@@ -815,6 +853,11 @@ export class SmsDispatchWorkerService {
               completedAt,
               durationMs,
             },
+          });
+
+          await this.usageService.markReservationUncertainInTx(tx, {
+            attemptId: claimResult.attemptId,
+            usageDate: getIstStartOfDay(completedAt),
           });
         });
 
@@ -879,6 +922,12 @@ export class SmsDispatchWorkerService {
               durationMs,
             },
           });
+
+          await this.usageService.releaseReservationInTx(tx, {
+            attemptId: claimResult.attemptId,
+            usageDate: getIstStartOfDay(completedAt),
+            countAsFailure: true,
+          });
         });
 
         const alertPayload: GatewayAdminAlert = {
@@ -928,6 +977,12 @@ export class SmsDispatchWorkerService {
               completedAt,
               durationMs,
             },
+          });
+
+          await this.usageService.releaseReservationInTx(tx, {
+            attemptId: claimResult.attemptId,
+            usageDate: getIstStartOfDay(completedAt),
+            countAsFailure: true,
           });
         });
 
@@ -980,6 +1035,12 @@ export class SmsDispatchWorkerService {
             completedAt,
             durationMs,
           },
+        });
+
+        await this.usageService.releaseReservationInTx(tx, {
+          attemptId: claimResult.attemptId,
+          usageDate: getIstStartOfDay(completedAt),
+          countAsFailure: true,
         });
       });
 

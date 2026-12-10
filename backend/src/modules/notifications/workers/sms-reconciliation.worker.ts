@@ -23,6 +23,7 @@ import type { SmsProvider } from "../sms/providers/sms-provider.interface.js";
 import type { SmsConfig, SmsDeliveryStatus } from "../sms/types/sms.types.js";
 import { calculateSmsSegments } from "../utils/sms-segment-calculator.js";
 import { computeRetryDelayMs } from "../utils/sms-retry.strategy.js";
+import { SmsUsageService } from "../services/sms-usage.service.js";
 
 export interface SmsReconciliationWorkerConfig {
   enabled: boolean;
@@ -74,6 +75,7 @@ export class SmsReconciliationWorkerService {
   private readonly provider: SmsProvider;
   private readonly smsConfig: SmsConfig;
   private readonly workerConfig: SmsReconciliationWorkerConfig;
+  private readonly usageService: SmsUsageService;
   private worker: Worker<SmsJobData, ReconcileJobResult> | null = null;
 
   constructor(params: {
@@ -89,6 +91,7 @@ export class SmsReconciliationWorkerService {
     this.provider = params.provider ?? createSmsProvider(this.smsConfig);
     this.workerConfig =
       params.workerConfig ?? loadSmsReconciliationWorkerConfig();
+    this.usageService = new SmsUsageService(this.prisma);
   }
 
   start(): void {
@@ -296,7 +299,7 @@ export class SmsReconciliationWorkerService {
         attemptStatus: NotificationAttemptStatus,
         errCode?: string,
         errMsg?: string
-      ) => {
+      ): Promise<string | undefined> => {
         const latestUnknown = await tx.notificationAttempt.findFirst({
           where: {
             notificationId,
@@ -314,24 +317,38 @@ export class SmsReconciliationWorkerService {
               completedAt: latestUnknown.completedAt ?? reconciledAt,
             },
           });
+          return latestUnknown.id;
         }
+        return undefined;
       };
 
-      const recordUsageIfDeviceKnown = async () => {
+      const recordUsageIfDeviceKnown = async (attemptId?: string) => {
         if (!current.gatewayDeviceId) return;
         const seg = calculateSmsSegments(current.messageBody);
         const usageDate = getIstStartOfDay(reconciledAt);
+        if (attemptId) {
+          await this.usageService.commitReservationInTx(tx, {
+            attemptId,
+            usageDate,
+            fallbackSegments: seg.segmentCount,
+            fallbackAdminId: adminId,
+            fallbackGatewayDeviceId: current.gatewayDeviceId,
+          });
+          return;
+        }
         await tx.smsUsage.upsert({
           where: {
-            adminId_gatewayDeviceId_usageDate: {
+            adminId_gatewayDeviceId_simSlot_usageDate: {
               adminId,
               gatewayDeviceId: current.gatewayDeviceId,
+              simSlot: 1,
               usageDate,
             },
           },
           create: {
             adminId,
             gatewayDeviceId: current.gatewayDeviceId,
+            simSlot: 1,
             usageDate,
             segmentCount: seg.segmentCount,
           },
@@ -353,8 +370,8 @@ export class SmsReconciliationWorkerService {
             lastErrorMessage: null,
           },
         });
-        await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
-        await recordUsageIfDeviceKnown();
+        const attId = await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
+        await recordUsageIfDeviceKnown(attId);
         return {
           outcome: "RECONCILED_ACCEPTED" as const,
           gatewayMessageId: resolvedMsgId,
@@ -374,8 +391,8 @@ export class SmsReconciliationWorkerService {
             lastErrorMessage: null,
           },
         });
-        await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
-        await recordUsageIfDeviceKnown();
+        const attId = await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
+        await recordUsageIfDeviceKnown(attId);
         return {
           outcome: "RECONCILED_SENT" as const,
           gatewayMessageId: resolvedMsgId,
@@ -396,8 +413,8 @@ export class SmsReconciliationWorkerService {
             lastErrorMessage: null,
           },
         });
-        await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
-        await recordUsageIfDeviceKnown();
+        const attId = await updateLatestUnknownAttempt(NotificationAttemptStatus.ACCEPTED);
+        await recordUsageIfDeviceKnown(attId);
         return {
           outcome: "RECONCILED_DELIVERED" as const,
           gatewayMessageId: resolvedMsgId,
@@ -427,11 +444,36 @@ export class SmsReconciliationWorkerService {
               lastErrorMessage: sanitizeDlqFailureReason(rawErr),
             },
           });
-          await updateLatestUnknownAttempt(
+          const failedAttId = await updateLatestUnknownAttempt(
             NotificationAttemptStatus.FAILED,
             "DELIVERY_FAILED",
             rawErr
           );
+          if (failedAttId) {
+            if (isConfirmedNonSubmission) {
+              await this.usageService.releaseReservationInTx(tx, {
+                attemptId: failedAttId,
+                usageDate: getIstStartOfDay(reconciledAt),
+                countAsFailure: true,
+              });
+            } else {
+              // Carrier/gateway failure after submission: do not restore consumed allowance
+              await this.usageService.commitReservationInTx(tx, {
+                attemptId: failedAttId,
+                usageDate: getIstStartOfDay(reconciledAt),
+              });
+              if (current.gatewayDeviceId) {
+                await tx.smsUsage.updateMany({
+                  where: {
+                    adminId,
+                    gatewayDeviceId: current.gatewayDeviceId,
+                    usageDate: getIstStartOfDay(reconciledAt),
+                  },
+                  data: { failedTransmissions: { increment: 1 } },
+                });
+              }
+            }
+          }
           return {
             outcome: "RECONCILED_DEAD_LETTER" as const,
             attemptCount: current.attemptCount,
@@ -457,11 +499,18 @@ export class SmsReconciliationWorkerService {
             lastErrorMessage: rawErr,
           },
         });
-        await updateLatestUnknownAttempt(
+        const retryAttId = await updateLatestUnknownAttempt(
           NotificationAttemptStatus.FAILED,
           "CONFIRMED_NON_SUBMISSION",
           rawErr
         );
+        if (retryAttId) {
+          await this.usageService.releaseReservationInTx(tx, {
+            attemptId: retryAttId,
+            usageDate: getIstStartOfDay(reconciledAt),
+            countAsFailure: true,
+          });
+        }
         return {
           outcome: "RECONCILED_RETRY_SCHEDULED" as const,
         };
