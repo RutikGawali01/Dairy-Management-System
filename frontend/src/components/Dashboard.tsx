@@ -50,7 +50,6 @@ import {
   CheckCircle,
   DollarSign,
   UserPlus,
-  Info,
   HandCoins,
   History as HistoryIcon,
   LayoutGrid,
@@ -1453,15 +1452,6 @@ export default function Dashboard() {
                       ))}
                     </div>
                   )}
-                </div>
-
-                <div className="bg-[#deebff] border border-blue-200 rounded-xl p-5 text-xs text-[#0747a6] space-y-2.5">
-                  <h4 className="font-bold flex items-center gap-1.5 text-[#091e42]">
-                    <Info className="w-4 h-4 text-[#0052cc]" /> Live Database Sync
-                  </h4>
-                  <p className="leading-relaxed">
-                    All statistics are fetched live from the PostgreSQL database via the backend API. Stats auto-refresh every 60 seconds.
-                  </p>
                 </div>
               </div>
 
