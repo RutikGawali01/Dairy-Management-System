@@ -1,5 +1,6 @@
 import logger from "./logger.js";
 import { loadSmsConfig } from "../modules/notifications/sms/config/sms.config.js";
+import { loadOutboxConfig } from "../modules/notifications/config/outbox.config.js";
 
 const INSECURE_PLACEHOLDERS = new Set([
   "change-me-in-production",
@@ -10,6 +11,7 @@ const INSECURE_PLACEHOLDERS = new Set([
 
 export function validateRequiredEnv(): void {
   const smsConfig = loadSmsConfig();
+  const outboxConfig = loadOutboxConfig();
 
   logger.info("Environment validation started", {
     nodeEnv: process.env.NODE_ENV || "development",
@@ -19,6 +21,7 @@ export function validateRequiredEnv(): void {
     smsEnabled: smsConfig.enabled,
     smsProvider: smsConfig.provider,
     smsMode: smsConfig.mode,
+    notificationOutboxEnabled: outboxConfig.enabled,
   });
 
   const required = ["DATABASE_URL", "JWT_SECRET", "JWT_REFRESH_SECRET"];

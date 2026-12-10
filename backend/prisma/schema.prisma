@@ -1149,6 +1149,9 @@ model NotificationOutbox {
   notification        Notification             @relation(fields: [adminId, notificationId], references: [adminId, id], onDelete: Restrict)
   status              NotificationOutboxStatus @default(PENDING)
   publishAttemptCount Int                      @default(0)
+  claimToken          String?
+  claimedAt           DateTime?
+  leaseExpiresAt      DateTime?
   lastErrorCode       String?
   lastErrorMessage    String?                  @db.Text
   nextRetryAt         DateTime?
@@ -1158,6 +1161,7 @@ model NotificationOutbox {
 
   @@unique([adminId, notificationId])
   @@index([status, nextRetryAt])
+  @@index([status, leaseExpiresAt, nextRetryAt])
   @@index([adminId, status, createdAt])
   @@map("notification_outbox")
 }
