@@ -11,6 +11,7 @@ import {
   type OutboxConfig,
 } from "../config/outbox.config.js";
 import {
+  buildSmsCorrelationId,
   BullMqSmsNotificationProducer,
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
@@ -139,6 +140,7 @@ export class OutboxDispatcherService {
           {
             notificationId: item.notificationId,
             adminId: item.adminId,
+            correlationId: buildSmsCorrelationId(item.notificationId),
           },
           this.config.redisOperationTimeoutMs
         );

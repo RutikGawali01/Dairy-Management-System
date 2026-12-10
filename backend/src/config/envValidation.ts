@@ -1,6 +1,7 @@
 import logger from "./logger.js";
 import { loadSmsConfig } from "../modules/notifications/sms/config/sms.config.js";
 import { loadOutboxConfig } from "../modules/notifications/config/outbox.config.js";
+import { loadSmsQueueConfig } from "../modules/notifications/queues/notification-queues.config.js";
 
 const INSECURE_PLACEHOLDERS = new Set([
   "change-me-in-production",
@@ -12,6 +13,7 @@ const INSECURE_PLACEHOLDERS = new Set([
 export function validateRequiredEnv(): void {
   const smsConfig = loadSmsConfig();
   const outboxConfig = loadOutboxConfig();
+  loadSmsQueueConfig();
 
   logger.info("Environment validation started", {
     nodeEnv: process.env.NODE_ENV || "development",

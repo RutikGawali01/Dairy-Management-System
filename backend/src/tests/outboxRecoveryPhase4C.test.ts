@@ -11,6 +11,7 @@ import { type OutboxConfig } from "../modules/notifications/config/outbox.config
 import { NOTIFICATION_EVENTS } from "../modules/notifications/constants/notification-events.js";
 import {
   BullMqSmsNotificationProducer,
+  buildSmsCorrelationId,
   buildSmsNotificationJobId,
   parseRedisConnectionOptions,
   SMS_NOTIFICATION_QUEUE_NAME,
@@ -236,6 +237,7 @@ test("Redis lost-job reconciliation: recreates missing job, skips existing, hand
     assert.deepEqual(recreatedJob.data, {
       notificationId: item.notificationId,
       adminId,
+      correlationId: buildSmsCorrelationId(item.notificationId),
     });
 
     // Repeated reconciliation is idempotent (alreadyExists, recreated = 0)

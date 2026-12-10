@@ -3,6 +3,7 @@ import { type PrismaClient } from "@prisma/client";
 import logger from "../../../config/logger.js";
 import { loadOutboxConfig, type OutboxConfig } from "../config/outbox.config.js";
 import {
+  buildSmsCorrelationId,
   BullMqSmsNotificationProducer,
   type NotificationQueueProducer,
 } from "../queues/sms-notification.queue.js";
@@ -278,12 +279,14 @@ export class OutboxReconciliationService {
     let skippedIneligible = 0;
 
     for (const candidate of candidates) {
+      const correlationId = buildSmsCorrelationId(candidate.notificationId);
       let checkResult: { jobId: string; exists: boolean };
       try {
         checkResult = await this.producer.checkJobExists(
           {
             notificationId: candidate.notificationId,
             adminId: candidate.adminId,
+            correlationId,
           },
           this.config.redisOperationTimeoutMs
         );
@@ -313,6 +316,7 @@ export class OutboxReconciliationService {
           {
             notificationId: candidate.notificationId,
             adminId: candidate.adminId,
+            correlationId,
           },
           this.config.redisOperationTimeoutMs
         );

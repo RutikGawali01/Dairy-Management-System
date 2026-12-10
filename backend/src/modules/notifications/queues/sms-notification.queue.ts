@@ -1,31 +1,51 @@
 import { Queue } from "bullmq";
 import ApiError from "../../../utils/ApiError.js";
+import {
+  buildDeadLetterDefaultJobOptions,
+  buildDispatchDefaultJobOptions,
+  buildReconciliationDefaultJobOptions,
+  loadSmsQueueConfig,
+  SMS_JOB_NAMES,
+  SMS_QUEUE_NAMES,
+  type SmsQueueConfig,
+} from "./notification-queues.config.js";
 
-export const SMS_NOTIFICATION_QUEUE_NAME = "sms-notifications";
-export const SMS_NOTIFICATION_JOB_NAME = "send-sms";
+export const SMS_NOTIFICATION_QUEUE_NAME = SMS_QUEUE_NAMES.DISPATCH;
+export const SMS_NOTIFICATION_JOB_NAME = SMS_JOB_NAMES.SEND_SMS;
 
-export interface SmsNotificationJobData {
+export interface SmsJobData {
   notificationId: string;
   adminId: string;
+  correlationId: string;
+}
+
+export type SmsNotificationJobData = SmsJobData;
+
+export interface EnqueueSmsNotificationInput {
+  notificationId: string;
+  adminId: string;
+  correlationId?: string;
 }
 
 export interface EnqueueSmsNotificationResult {
   jobId: string;
+  correlationId: string;
   deduplicated: boolean;
 }
 
 export interface CheckJobExistsResult {
   jobId: string;
+  correlationId: string;
   exists: boolean;
 }
 
 export interface NotificationQueueProducer {
   enqueue(
-    data: SmsNotificationJobData,
+    data: EnqueueSmsNotificationInput,
     timeoutMs?: number
   ): Promise<EnqueueSmsNotificationResult>;
   checkJobExists(
-    data: SmsNotificationJobData,
+    data: EnqueueSmsNotificationInput,
     timeoutMs?: number
   ): Promise<CheckJobExistsResult>;
   close(): Promise<void>;
@@ -42,6 +62,20 @@ export function buildSmsNotificationJobId(notificationId: string): string {
     });
   }
   return `sms-notification-${trimmed}`;
+}
+
+/**
+ * Deterministic correlationId that remains consistent across retries,
+ * dispatcher restarts, and Redis lost-job reconciliation.
+ */
+export function buildSmsCorrelationId(notificationId: string): string {
+  const trimmed = notificationId.trim();
+  if (!trimmed) {
+    throw new ApiError(400, "Invalid notificationId for correlationId", {
+      code: "INVALID_CORRELATION_ID",
+    });
+  }
+  return `corr-${trimmed}`;
 }
 
 export function parseRedisConnectionOptions(
@@ -67,36 +101,63 @@ export function parseRedisConnectionOptions(
 }
 
 export class BullMqSmsNotificationProducer implements NotificationQueueProducer {
-  private queue: Queue<SmsNotificationJobData> | null = null;
+  private dispatchQueue: Queue<SmsJobData> | null = null;
+  private deadLetterQueue: Queue<SmsJobData> | null = null;
+  private reconciliationQueue: Queue<SmsJobData> | null = null;
   private readonly redisUrl?: string;
+  private readonly queueConfig: SmsQueueConfig;
 
-  constructor(redisUrl?: string) {
+  constructor(redisUrl?: string, queueConfig?: SmsQueueConfig) {
     this.redisUrl = redisUrl;
+    this.queueConfig = queueConfig ?? loadSmsQueueConfig();
   }
 
-  private getQueue(): Queue<SmsNotificationJobData> {
-    if (!this.queue) {
-      this.queue = new Queue<SmsNotificationJobData>(SMS_NOTIFICATION_QUEUE_NAME, {
+  getDispatchQueue(): Queue<SmsJobData> {
+    if (!this.dispatchQueue) {
+      this.dispatchQueue = new Queue<SmsJobData>(SMS_QUEUE_NAMES.DISPATCH, {
         connection: parseRedisConnectionOptions(this.redisUrl),
-        defaultJobOptions: {
-          removeOnComplete: { age: 86_400, count: 10_000 },
-          removeOnFail: { age: 604_800, count: 10_000 },
-        },
+        defaultJobOptions: buildDispatchDefaultJobOptions(this.queueConfig),
       });
     }
-    return this.queue;
+    return this.dispatchQueue;
+  }
+
+  getDeadLetterQueue(): Queue<SmsJobData> {
+    if (!this.deadLetterQueue) {
+      this.deadLetterQueue = new Queue<SmsJobData>(SMS_QUEUE_NAMES.DEAD_LETTER, {
+        connection: parseRedisConnectionOptions(this.redisUrl),
+        defaultJobOptions: buildDeadLetterDefaultJobOptions(),
+      });
+    }
+    return this.deadLetterQueue;
+  }
+
+  getReconciliationQueue(): Queue<SmsJobData> {
+    if (!this.reconciliationQueue) {
+      this.reconciliationQueue = new Queue<SmsJobData>(
+        SMS_QUEUE_NAMES.RECONCILIATION,
+        {
+          connection: parseRedisConnectionOptions(this.redisUrl),
+          defaultJobOptions: buildReconciliationDefaultJobOptions(),
+        }
+      );
+    }
+    return this.reconciliationQueue;
   }
 
   async enqueue(
-    data: SmsNotificationJobData,
+    data: EnqueueSmsNotificationInput,
     timeoutMs = 5000
   ): Promise<EnqueueSmsNotificationResult> {
     const jobId = buildSmsNotificationJobId(data.notificationId);
-    const queue = this.getQueue();
+    const correlationId =
+      data.correlationId?.trim() || buildSmsCorrelationId(data.notificationId);
+    const queue = this.getDispatchQueue();
 
-    const payload: SmsNotificationJobData = {
+    const payload: SmsJobData = {
       notificationId: data.notificationId,
       adminId: data.adminId,
+      correlationId,
     };
 
     let timer: NodeJS.Timeout | undefined;
@@ -116,17 +177,18 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
       if (existing) {
         if (
           existing.data?.notificationId !== payload.notificationId ||
-          existing.data?.adminId !== payload.adminId
+          existing.data?.adminId !== payload.adminId ||
+          existing.data?.correlationId !== payload.correlationId
         ) {
           throw new ApiError(409, "Existing queue job identity mismatch", {
             code: "QUEUE_JOB_IDENTITY_MISMATCH",
           });
         }
-        return { jobId, deduplicated: true };
+        return { jobId, correlationId, deduplicated: true };
       }
 
       const added = await Promise.race([
-        queue.add(SMS_NOTIFICATION_JOB_NAME, payload, { jobId }),
+        queue.add(SMS_JOB_NAMES.SEND_SMS, payload, { jobId }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error(`Redis queue.add timed out after ${timeoutMs}ms`)),
@@ -138,6 +200,7 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
 
       return {
         jobId: String(added.id ?? jobId),
+        correlationId,
         deduplicated: false,
       };
     } finally {
@@ -146,11 +209,13 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
   }
 
   async checkJobExists(
-    data: SmsNotificationJobData,
+    data: EnqueueSmsNotificationInput,
     timeoutMs = 5000
   ): Promise<CheckJobExistsResult> {
     const jobId = buildSmsNotificationJobId(data.notificationId);
-    const queue = this.getQueue();
+    const correlationId =
+      data.correlationId?.trim() || buildSmsCorrelationId(data.notificationId);
+    const queue = this.getDispatchQueue();
 
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -166,30 +231,36 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
       ]);
 
       if (!existing) {
-        return { jobId, exists: false };
+        return { jobId, correlationId, exists: false };
       }
 
       if (
         existing.data?.notificationId !== data.notificationId ||
-        existing.data?.adminId !== data.adminId
+        existing.data?.adminId !== data.adminId ||
+        existing.data?.correlationId !== correlationId
       ) {
         throw new ApiError(409, "Existing queue job identity mismatch", {
           code: "QUEUE_JOB_IDENTITY_MISMATCH",
         });
       }
 
-      return { jobId, exists: true };
+      return { jobId, correlationId, exists: true };
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
 
   async close(): Promise<void> {
-    if (this.queue) {
-      const q = this.queue;
-      this.queue = null;
-      await q.close();
-    }
+    const toClose = [
+      this.dispatchQueue,
+      this.deadLetterQueue,
+      this.reconciliationQueue,
+    ].filter((q): q is Queue<SmsJobData> => q !== null);
+
+    this.dispatchQueue = null;
+    this.deadLetterQueue = null;
+    this.reconciliationQueue = null;
+
+    await Promise.all(toClose.map((q) => q.close()));
   }
 }
-

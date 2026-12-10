@@ -13,6 +13,7 @@ import {
 } from "../modules/notifications/config/outbox.config.js";
 import {
   BullMqSmsNotificationProducer,
+  buildSmsCorrelationId,
   buildSmsNotificationJobId,
   parseRedisConnectionOptions,
   SMS_NOTIFICATION_QUEUE_NAME,
@@ -186,7 +187,11 @@ test("BullMQ publication: deterministic jobId, minimal payload, duplicate preven
 
     const job = await inspectQueue.getJob(jobId);
     assert.ok(job, "Job should exist in BullMQ");
-    assert.deepEqual(job.data, { notificationId, adminId });
+    assert.deepEqual(job.data, {
+      notificationId,
+      adminId,
+      correlationId: buildSmsCorrelationId(notificationId),
+    });
     assert.equal((job.data as any).recipientPhone, undefined);
     assert.equal((job.data as any).messageBody, undefined);
 
@@ -377,11 +382,16 @@ test("Expired lease recovery, stale claim rejection, and no DB locks held during
       });
       return {
         jobId: buildSmsNotificationJobId(data.notificationId),
+        correlationId: data.correlationId || buildSmsCorrelationId(data.notificationId),
         deduplicated: false,
       };
     },
     async checkJobExists(data) {
-      return { jobId: buildSmsNotificationJobId(data.notificationId), exists: false };
+      return {
+        jobId: buildSmsNotificationJobId(data.notificationId),
+        correlationId: data.correlationId || buildSmsCorrelationId(data.notificationId),
+        exists: false,
+      };
     },
     async close() {},
   };
