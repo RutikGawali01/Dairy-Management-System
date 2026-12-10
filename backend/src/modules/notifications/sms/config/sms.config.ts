@@ -3,38 +3,65 @@ import type { SmsConfig, SmsGatewayMode, SmsProviderType } from "../types/sms.ty
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-const enabledSmsEnvSchema = z.object({
-  SMS_PROVIDER: z.enum(["android"]).default("android"),
-  SMS_GATEWAY_MODE: z.enum(["local", "cloud", "private"]).default("local"),
-  SMS_GATEWAY_BASE_URL: z
-    .string()
-    .trim()
-    .url("SMS_GATEWAY_BASE_URL must be a valid URL when SMS_ENABLED=true")
-    .refine(
-      (url) => url.startsWith("http://") || url.startsWith("https://"),
-      "SMS_GATEWAY_BASE_URL must use http:// or https://"
+const enabledSmsEnvSchema = z
+  .object({
+    SMS_PROVIDER: z.enum(["android", "mock"]).default("android"),
+    SMS_GATEWAY_MODE: z.enum(["local", "cloud", "private"]).default("local"),
+    SMS_GATEWAY_BASE_URL: z.string().trim().optional(),
+    SMS_GATEWAY_USERNAME: z.string().trim().optional(),
+    SMS_GATEWAY_PASSWORD: z.string().optional(),
+    SMS_GATEWAY_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000, "SMS_GATEWAY_TIMEOUT_MS must be at least 1000ms")
+      .max(60000, "SMS_GATEWAY_TIMEOUT_MS must not exceed 60000ms")
+      .default(DEFAULT_TIMEOUT_MS),
+    SMS_GATEWAY_DEVICE_ID: z.string().trim().optional(),
+    SMS_GATEWAY_SIM_NUMBER: z.preprocess(
+      (val) => (val === "" || val === undefined ? undefined : Number(val)),
+      z.number().int().min(1).max(2).optional()
     ),
-  SMS_GATEWAY_USERNAME: z
-    .string()
-    .trim()
-    .min(1, "SMS_GATEWAY_USERNAME is required when SMS_ENABLED=true"),
-  SMS_GATEWAY_PASSWORD: z
-    .string()
-    .min(1, "SMS_GATEWAY_PASSWORD is required when SMS_ENABLED=true"),
-  SMS_GATEWAY_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .min(1000, "SMS_GATEWAY_TIMEOUT_MS must be at least 1000ms")
-    .max(60000, "SMS_GATEWAY_TIMEOUT_MS must not exceed 60000ms")
-    .default(DEFAULT_TIMEOUT_MS),
-  SMS_GATEWAY_DEVICE_ID: z.string().trim().optional(),
-  SMS_GATEWAY_SIM_NUMBER: z.preprocess(
-    (val) => (val === "" || val === undefined ? undefined : Number(val)),
-    z.number().int().min(1).max(2).optional()
-  ),
-  SMS_GATEWAY_WEBHOOK_SECRET: z.string().trim().optional(),
-  SMS_TEST_RECIPIENT: z.string().trim().optional(),
-});
+    SMS_GATEWAY_WEBHOOK_SECRET: z.string().trim().optional(),
+    SMS_TEST_RECIPIENT: z.string().trim().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.SMS_PROVIDER !== "android") {
+      return;
+    }
+
+    const baseUrl = data.SMS_GATEWAY_BASE_URL ?? "";
+    let isValidUrl = false;
+    try {
+      const parsedUrl = new URL(baseUrl);
+      isValidUrl = parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
+    } catch {
+      isValidUrl = false;
+    }
+
+    if (!isValidUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SMS_GATEWAY_BASE_URL"],
+        message: "SMS_GATEWAY_BASE_URL must be a valid http:// or https:// URL when SMS_ENABLED=true",
+      });
+    }
+
+    if (!data.SMS_GATEWAY_USERNAME || data.SMS_GATEWAY_USERNAME.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SMS_GATEWAY_USERNAME"],
+        message: "SMS_GATEWAY_USERNAME is required when SMS_ENABLED=true",
+      });
+    }
+
+    if (!data.SMS_GATEWAY_PASSWORD || data.SMS_GATEWAY_PASSWORD.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["SMS_GATEWAY_PASSWORD"],
+        message: "SMS_GATEWAY_PASSWORD is required when SMS_ENABLED=true",
+      });
+    }
+  });
 
 function parseBooleanFlag(val: string | undefined): boolean {
   if (!val) return false;
@@ -65,7 +92,8 @@ export function loadSmsConfig(env: NodeJS.ProcessEnv = process.env): SmsConfig {
   const mode: SmsGatewayMode =
     modeRaw === "cloud" || modeRaw === "private" ? modeRaw : "local";
 
-  const provider: SmsProviderType = "android";
+  const providerRaw = (env.SMS_PROVIDER || "android").trim().toLowerCase();
+  const provider: SmsProviderType = providerRaw === "mock" ? "mock" : "android";
 
   if (!enabled) {
     return {
@@ -103,10 +131,13 @@ export function loadSmsConfig(env: NodeJS.ProcessEnv = process.env): SmsConfig {
     throw new Error(`Invalid SMS configuration: ${details}`);
   }
 
-  const normalizedUrl = normalizeBaseUrl(parsed.data.SMS_GATEWAY_BASE_URL);
+  const normalizedUrl = parsed.data.SMS_GATEWAY_BASE_URL
+    ? normalizeBaseUrl(parsed.data.SMS_GATEWAY_BASE_URL)
+    : "";
 
-  // Enforce HTTPS for remote modes in production
+  // Enforce HTTPS for remote Android gateway modes in production
   if (
+    parsed.data.SMS_PROVIDER === "android" &&
     env.NODE_ENV === "production" &&
     (parsed.data.SMS_GATEWAY_MODE === "cloud" || parsed.data.SMS_GATEWAY_MODE === "private") &&
     !normalizedUrl.startsWith("https://")
@@ -121,8 +152,8 @@ export function loadSmsConfig(env: NodeJS.ProcessEnv = process.env): SmsConfig {
     provider: parsed.data.SMS_PROVIDER,
     mode: parsed.data.SMS_GATEWAY_MODE,
     baseUrl: normalizedUrl,
-    username: parsed.data.SMS_GATEWAY_USERNAME,
-    password: parsed.data.SMS_GATEWAY_PASSWORD,
+    username: parsed.data.SMS_GATEWAY_USERNAME || "",
+    password: parsed.data.SMS_GATEWAY_PASSWORD || "",
     timeoutMs: parsed.data.SMS_GATEWAY_TIMEOUT_MS,
     deviceId: parsed.data.SMS_GATEWAY_DEVICE_ID || undefined,
     simNumber: parsed.data.SMS_GATEWAY_SIM_NUMBER,

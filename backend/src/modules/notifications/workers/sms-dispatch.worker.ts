@@ -22,7 +22,7 @@ import {
 import { loadSmsConfig } from "../sms/config/sms.config.js";
 import type { SmsConfig } from "../sms/types/sms.types.js";
 import { SmsError } from "../sms/errors/sms.errors.js";
-import { AndroidSmsProvider } from "../sms/providers/android-sms.provider.js";
+import { createSmsProvider } from "../sms/providers/sms-provider.factory.js";
 import type { SmsProvider } from "../sms/providers/sms-provider.interface.js";
 import { maskPhoneNumber } from "../sms/validators/sms.schema.js";
 import { calculateSmsSegments } from "../utils/sms-segment-calculator.js";
@@ -141,7 +141,7 @@ export class SmsDispatchWorkerService {
     this.prisma = params.prisma;
     this.producer = params.producer;
     this.smsConfig = params.smsConfig ?? loadSmsConfig();
-    this.provider = params.provider ?? new AndroidSmsProvider(this.smsConfig);
+    this.provider = params.provider ?? createSmsProvider(this.smsConfig);
     this.workerConfig = params.workerConfig ?? loadSmsWorkerConfig();
     this.quotaChecker = params.quotaChecker;
   }
@@ -613,7 +613,7 @@ export class SmsDispatchWorkerService {
     });
 
     try {
-      const sendRes = await this.provider.sendSms({
+      const sendRes = await this.provider.send({
         to: claimResult.recipientPhone,
         message: claimResult.messageBody,
         correlationId,

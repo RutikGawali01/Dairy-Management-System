@@ -216,7 +216,7 @@ test("Successful dispatch: ACCEPTED (never SENT/DELIVERED), attempt persisted, S
 
   const mockProvider: SmsProvider = {
     name: "android",
-    async sendSms(input) {
+    async send(input) {
       providerCalls++;
       return {
         success: true,
@@ -231,10 +231,10 @@ test("Successful dispatch: ACCEPTED (never SENT/DELIVERED), attempt persisted, S
         timestamp: new Date().toISOString(),
       };
     },
-    async getMessageStatus() {
+    async getStatus() {
       throw new Error("not used");
     },
-    async checkHealth() {
+    async healthCheck() {
       throw new Error("not used");
     },
   };
@@ -283,14 +283,14 @@ test("Guards: tenant mismatch -> DLQ, no consent -> CANCELLED, expired -> EXPIRE
   let providerCalls = 0;
   const mockProvider: SmsProvider = {
     name: "android",
-    async sendSms() {
+    async send() {
       providerCalls++;
       throw new Error("Should not be called");
     },
-    async getMessageStatus() {
+    async getStatus() {
       throw new Error("not used");
     },
-    async checkHealth() {
+    async healthCheck() {
       throw new Error("not used");
     },
   };
@@ -349,7 +349,7 @@ test("Concurrent duplicate execution protection: two workers racing only dispatc
 
   const mockProvider: SmsProvider = {
     name: "android",
-    async sendSms(input) {
+    async send(input) {
       providerCalls++;
       await new Promise((r) => setTimeout(r, 30));
       return {
@@ -364,10 +364,10 @@ test("Concurrent duplicate execution protection: two workers racing only dispatc
         timestamp: new Date().toISOString(),
       };
     },
-    async getMessageStatus() {
+    async getStatus() {
       throw new Error("not used");
     },
-    async checkHealth() {
+    async healthCheck() {
       throw new Error("not used");
     },
   };
@@ -444,15 +444,15 @@ test("Failure classification: permanent -> DLQ, retryable up to maxAttempts=3 ->
     smsConfig: ENABLED_SMS_CONFIG,
     provider: {
       name: "android",
-      async sendSms() {
+      async send() {
         throw new SmsError(400, "Invalid phone", {
           category: "INVALID_PHONE_NUMBER",
         });
       },
-      async getMessageStatus() {
+      async getStatus() {
         throw new Error("not used");
       },
-      async checkHealth() {
+      async healthCheck() {
         throw new Error("not used");
       },
     },
@@ -476,13 +476,13 @@ test("Failure classification: permanent -> DLQ, retryable up to maxAttempts=3 ->
     smsConfig: ENABLED_SMS_CONFIG,
     provider: {
       name: "android",
-      async sendSms() {
+      async send() {
         throw new SmsError(500, "Gateway 500", { category: "PROVIDER_ERROR" });
       },
-      async getMessageStatus() {
+      async getStatus() {
         throw new Error("not used");
       },
-      async checkHealth() {
+      async healthCheck() {
         throw new Error("not used");
       },
     },
@@ -516,13 +516,13 @@ test("Failure classification: permanent -> DLQ, retryable up to maxAttempts=3 ->
     smsConfig: ENABLED_SMS_CONFIG,
     provider: {
       name: "android",
-      async sendSms() {
+      async send() {
         throw new SmsError(504, "Timeout", { category: "REQUEST_TIMEOUT" });
       },
-      async getMessageStatus() {
+      async getStatus() {
         throw new Error("not used");
       },
-      async checkHealth() {
+      async healthCheck() {
         throw new Error("not used");
       },
     },

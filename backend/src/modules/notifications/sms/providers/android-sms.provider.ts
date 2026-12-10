@@ -188,7 +188,7 @@ export class AndroidSmsProvider implements SmsProvider {
     });
   }
 
-  async sendSms(input: NormalizedSendSmsInput): Promise<SendSmsResult> {
+  async send(input: NormalizedSendSmsInput): Promise<SendSmsResult> {
     const payload: Record<string, unknown> = {
       textMessage: {
         text: input.message,
@@ -280,7 +280,7 @@ export class AndroidSmsProvider implements SmsProvider {
     };
   }
 
-  async getMessageStatus(messageId: string): Promise<SmsStatusResult> {
+  async getStatus(messageId: string): Promise<SmsStatusResult> {
     const response = await this.requestWithTimeout(
       this.getStatusEndpoint(messageId),
       {
@@ -327,7 +327,7 @@ export class AndroidSmsProvider implements SmsProvider {
     };
   }
 
-  async checkHealth(): Promise<GatewayHealthResult> {
+  async healthCheck(): Promise<GatewayHealthResult> {
     const startMs = Date.now();
     try {
       const response = await this.requestWithTimeout(this.getHealthEndpoint(), {

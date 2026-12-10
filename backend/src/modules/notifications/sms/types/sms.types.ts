@@ -1,4 +1,4 @@
-export type SmsProviderType = "android";
+export type SmsProviderType = "android" | "mock";
 
 export type SmsGatewayMode = "local" | "cloud" | "private";
 
@@ -110,4 +110,12 @@ export interface SmsFailureInfo {
   providerCode?: string;
   providerMessageId?: string;
 }
+
+/**
+ * Standardized Phase 6A provider contract type aliases.
+ */
+export type SmsSendRequest = NormalizedSendSmsInput;
+export type SmsSendResult = SendSmsResult;
+export type SmsDeliveryStatus = SmsStatusResult;
+export type GatewayHealth = GatewayHealthResult;
 

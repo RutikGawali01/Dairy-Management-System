@@ -1,18 +1,18 @@
 import type {
-  GatewayHealthResult,
-  NormalizedSendSmsInput,
-  SendSmsResult,
+  GatewayHealth,
+  SmsDeliveryStatus,
   SmsProviderType,
-  SmsStatusResult,
+  SmsSendRequest,
+  SmsSendResult,
 } from "../types/sms.types.js";
 
 export interface SmsProvider {
   readonly name: SmsProviderType;
 
-  sendSms(input: NormalizedSendSmsInput): Promise<SendSmsResult>;
+  send(request: SmsSendRequest): Promise<SmsSendResult>;
 
-  getMessageStatus(messageId: string): Promise<SmsStatusResult>;
+  getStatus(providerMessageId: string): Promise<SmsDeliveryStatus>;
 
-  checkHealth(): Promise<GatewayHealthResult>;
+  healthCheck(): Promise<GatewayHealth>;
 }
 

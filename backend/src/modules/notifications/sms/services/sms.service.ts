@@ -2,7 +2,7 @@ import crypto from "crypto";
 import logger from "../../../../config/logger.js";
 import { loadSmsConfig } from "../config/sms.config.js";
 import { SmsError } from "../errors/sms.errors.js";
-import { AndroidSmsProvider } from "../providers/android-sms.provider.js";
+import { createSmsProvider } from "../providers/sms-provider.factory.js";
 import type { SmsProvider } from "../providers/sms-provider.interface.js";
 import type {
   GatewayHealthResult,
@@ -30,7 +30,7 @@ export class SmsService {
 
   constructor(config?: SmsConfig, provider?: SmsProvider) {
     this.config = config ?? loadSmsConfig();
-    this.provider = provider ?? new AndroidSmsProvider(this.config);
+    this.provider = provider ?? createSmsProvider(this.config);
   }
 
   isEnabled(): boolean {
@@ -104,7 +104,7 @@ export class SmsService {
     });
 
     try {
-      const result = await this.provider.sendSms({
+      const result = await this.provider.send({
         to: normalizedTo,
         message: parsed.data.message,
         correlationId: parsed.data.correlationId,
@@ -156,7 +156,7 @@ export class SmsService {
       });
     }
 
-    const statusResult = await this.provider.getMessageStatus(parsedId.data);
+    const statusResult = await this.provider.getStatus(parsedId.data);
     logger.info("Retrieved SMS status from gateway", {
       provider: statusResult.provider,
       providerMessageId: statusResult.providerMessageId,
@@ -175,7 +175,7 @@ export class SmsService {
         latencyMs: 0,
       };
     }
-    return this.provider.checkHealth();
+    return this.provider.healthCheck();
   }
 
   /**

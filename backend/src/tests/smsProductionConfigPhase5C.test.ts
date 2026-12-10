@@ -208,10 +208,10 @@ test("Enforces max 1 active SMS dispatch per gateway device across multiple work
 
   const slowProvider: SmsProvider = {
     name: "android",
-    async sendSms(input) {
+    async send(input) {
       currentInFlight++;
       maxConcurrentInFlight = Math.max(maxConcurrentInFlight, currentInFlight);
-      await new Promise((r) => setTimeout(r, 80));
+      await new Promise((r) => setTimeout(r, 300));
       currentInFlight--;
       return {
         success: true,
@@ -225,10 +225,10 @@ test("Enforces max 1 active SMS dispatch per gateway device across multiple work
         timestamp: new Date().toISOString(),
       };
     },
-    async getMessageStatus() {
+    async getStatus() {
       throw new Error("not used");
     },
-    async checkHealth() {
+    async healthCheck() {
       throw new Error("not used");
     },
   };
