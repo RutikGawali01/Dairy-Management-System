@@ -73,6 +73,14 @@ model Admin {
   settlementAuditLogs SettlementAuditLog[]
   settlementLedger    SettlementLedgerEntry[]
 
+  notifications                   Notification[]
+  notificationAttempts            NotificationAttempt[]
+  notificationOutbox              NotificationOutbox[]
+  notificationSettings            NotificationSettings?
+  customerNotificationPreferences CustomerNotificationPreference[]
+  smsGatewayDevices               SmsGatewayDevice[]
+  smsUsages                       SmsUsage[]
+
   /**
    * TIMESTAMPS
    */
@@ -128,6 +136,9 @@ model Customer {
   settlementAuditLogs SettlementAuditLog[]
   settlementLedger    SettlementLedgerEntry[]
 
+  notifications          Notification[]
+  notificationPreference CustomerNotificationPreference?
+
   /**
    * TIMESTAMPS
    */
@@ -142,6 +153,7 @@ model Customer {
 
   @@unique([adminId, code])
   @@unique([adminId, mobile])
+  @@unique([adminId, id])
 }
 
 /**
@@ -985,4 +997,222 @@ model SettlementLedgerEntry {
 
   @@index([adminId, customerId])
   @@map("settlement_ledger_entries")
+}
+
+/**
+ * ========================================
+ * PHASE 3: NOTIFICATION SYSTEM SCHEMA
+ * ========================================
+ */
+
+enum NotificationEventType {
+  MILK_COLLECTION_CREATED
+  MILK_COLLECTION_CORRECTED
+  MILK_COLLECTION_REVERSED
+  FEED_SALE_CREATED
+  ADVANCE_ISSUED
+  ADVANCE_REPAID
+  BILL_SETTLED
+  PAYMENT_RECORDED
+  PAYMENT_REVERSED
+  DAILY_MILK_SUMMARY
+}
+
+enum NotificationPriority {
+  NORMAL
+  HIGH
+}
+
+enum NotificationLanguage {
+  en
+  mr
+  hi
+}
+
+enum NotificationStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  ACCEPTED
+  SENT
+  DELIVERED
+  RETRY_SCHEDULED
+  FAILED
+  DEAD_LETTER
+  UNKNOWN_OUTCOME
+  EXPIRED
+  CANCELLED
+}
+
+enum NotificationAttemptStatus {
+  STARTED
+  ACCEPTED
+  FAILED
+  UNKNOWN_OUTCOME
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+model SmsGatewayDevice {
+  id               String  @id @default(cuid())
+  adminId          String
+  admin            Admin   @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  name             String
+  gatewayScope     String
+  externalDeviceId String
+  isActive         Boolean @default(false)
+
+  notifications Notification[]
+  attempts      NotificationAttempt[]
+  smsUsages     SmsUsage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([adminId, id])
+  @@unique([adminId, gatewayScope, externalDeviceId])
+  @@index([adminId, isActive])
+  @@map("sms_gateway_devices")
+}
+
+model Notification {
+  id               String                @id @default(cuid())
+  adminId          String
+  admin            Admin                 @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  customerId       String
+  customer         Customer              @relation(fields: [adminId, customerId], references: [adminId, id], onDelete: Restrict)
+  eventType        NotificationEventType
+  referenceId      String
+  recipientPhone   String
+  messageBody      String                @db.Text
+  templateVersion  String
+  status           NotificationStatus    @default(PENDING)
+  priority         NotificationPriority
+  idempotencyKey   String                @unique
+  gatewayDeviceId  String?
+  gatewayDevice    SmsGatewayDevice?     @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
+  gatewayMessageId String?
+  attemptCount     Int                   @default(0)
+  maxAttempts      Int                   @default(3)
+  lastErrorCode    String?
+  lastErrorMessage String?               @db.Text
+  nextRetryAt      DateTime?
+  expiresAt        DateTime?
+  createdAt        DateTime              @default(now())
+  acceptedAt       DateTime?
+  sentAt           DateTime?
+  deliveredAt      DateTime?
+  failedAt         DateTime?
+  updatedAt        DateTime              @updatedAt
+
+  attempts NotificationAttempt[]
+  outbox   NotificationOutbox?
+
+  @@unique([adminId, id])
+  @@unique([gatewayDeviceId, gatewayMessageId])
+  @@index([adminId, status, createdAt])
+  @@index([status, nextRetryAt])
+  @@index([customerId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationAttempt {
+  id              String                    @id @default(cuid())
+  adminId         String
+  admin           Admin                     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  notificationId  String
+  notification    Notification              @relation(fields: [adminId, notificationId], references: [adminId, id], onDelete: Restrict)
+  attemptNumber   Int
+  gatewayDeviceId String?
+  gatewayDevice   SmsGatewayDevice?         @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
+  status          NotificationAttemptStatus
+  errorCode       String?
+  errorMessage    String?                   @db.Text
+  durationMs      Int?
+  startedAt       DateTime                  @default(now())
+  completedAt     DateTime?
+
+  @@unique([notificationId, attemptNumber])
+  @@index([notificationId, startedAt])
+  @@map("notification_attempts")
+}
+
+model NotificationOutbox {
+  id                  String                   @id @default(cuid())
+  adminId             String
+  admin               Admin                    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  notificationId      String                   @unique
+  notification        Notification             @relation(fields: [adminId, notificationId], references: [adminId, id], onDelete: Restrict)
+  status              NotificationOutboxStatus @default(PENDING)
+  publishAttemptCount Int                      @default(0)
+  lastErrorCode       String?
+  lastErrorMessage    String?                  @db.Text
+  nextRetryAt         DateTime?
+  createdAt           DateTime                 @default(now())
+  publishedAt         DateTime?
+  updatedAt           DateTime                 @updatedAt
+
+  @@unique([adminId, notificationId])
+  @@index([status, nextRetryAt])
+  @@index([adminId, status, createdAt])
+  @@map("notification_outbox")
+}
+
+model NotificationSettings {
+  id                      String               @id @default(cuid())
+  adminId                 String               @unique
+  admin                   Admin                @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  smsEnabled              Boolean              @default(false)
+  defaultLanguage         NotificationLanguage @default(en)
+  milkCollectionEnabled   Boolean              @default(false)
+  milkCorrectionEnabled   Boolean              @default(false)
+  milkReversalEnabled     Boolean              @default(false)
+  feedSaleEnabled         Boolean              @default(false)
+  advanceIssuedEnabled    Boolean              @default(false)
+  advanceRepaidEnabled    Boolean              @default(false)
+  billSettledEnabled      Boolean              @default(false)
+  paymentRecordedEnabled  Boolean              @default(false)
+  paymentReversedEnabled  Boolean              @default(false)
+  dailyMilkSummaryEnabled Boolean              @default(false)
+  maxAttempts             Int                  @default(3)
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+
+  @@map("notification_settings")
+}
+
+model CustomerNotificationPreference {
+  id                String                @id @default(cuid())
+  adminId           String
+  admin             Admin                 @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  customerId        String
+  customer          Customer              @relation(fields: [adminId, customerId], references: [adminId, id], onDelete: Restrict)
+  smsConsent        Boolean               @default(false)
+  preferredLanguage NotificationLanguage?
+  consentUpdatedAt  DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@unique([adminId, customerId])
+  @@map("customer_notification_preferences")
+}
+
+model SmsUsage {
+  id              String           @id @default(cuid())
+  adminId         String
+  admin           Admin            @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  gatewayDeviceId String
+  gatewayDevice   SmsGatewayDevice @relation(fields: [adminId, gatewayDeviceId], references: [adminId, id], onDelete: Restrict)
+  usageDate       DateTime         @db.Date
+  segmentCount    Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([adminId, gatewayDeviceId, usageDate])
+  @@index([adminId, usageDate])
+  @@map("sms_usage")
 }
