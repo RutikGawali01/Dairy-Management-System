@@ -307,6 +307,8 @@ test("Concurrency: two dispatchers claim disjoint batches via SKIP LOCKED with z
       return realProducer.enqueue(data, timeoutMs);
     },
     checkJobExists: (data, timeoutMs) => realProducer.checkJobExists(data, timeoutMs),
+    enqueueDeadLetter: (data, timeoutMs) => realProducer.enqueueDeadLetter(data, timeoutMs),
+    enqueueReconciliation: (data, timeoutMs) => realProducer.enqueueReconciliation(data, timeoutMs),
     close: () => realProducer.close(),
   };
 
@@ -391,6 +393,20 @@ test("Expired lease recovery, stale claim rejection, and no DB locks held during
         jobId: buildSmsNotificationJobId(data.notificationId),
         correlationId: data.correlationId || buildSmsCorrelationId(data.notificationId),
         exists: false,
+      };
+    },
+    async enqueueDeadLetter(data) {
+      return {
+        jobId: `dlq-sms-${data.notificationId}`,
+        correlationId: data.correlationId,
+        deduplicated: false,
+      };
+    },
+    async enqueueReconciliation(data) {
+      return {
+        jobId: `reconcile-sms-${data.notificationId}`,
+        correlationId: data.correlationId,
+        deduplicated: false,
       };
     },
     async close() {},

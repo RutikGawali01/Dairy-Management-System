@@ -17,6 +17,7 @@ import {
 } from "./config/redis.js";
 import { createOutboxDispatcher } from "./modules/notifications/services/outbox-dispatcher.service.js";
 import { createOutboxReconciliationService } from "./modules/notifications/services/outbox-reconciliation.service.js";
+import { SmsDispatchWorkerService } from "./modules/notifications/workers/sms-dispatch.worker.js";
 
 const PORT =
     Number(process.env.PORT) || 5000;
@@ -62,8 +63,13 @@ const startServer = async () => {
             prisma,
             outboxProducer
         );
+        const smsDispatchWorker = new SmsDispatchWorkerService({
+            prisma,
+            producer: outboxProducer,
+        });
         outboxDispatcher.start();
         outboxReconciler.start();
+        smsDispatchWorker.start();
 
         // INITIALIZE HTTP SERVER (dual-stack :: accepts both IPv6 and IPv4 on Linux/Railway)
         logger.info("HTTP server initialization started", { port: PORT });
@@ -116,6 +122,7 @@ const startServer = async () => {
                 clearTimeout(forceTimer);
                 await outboxDispatcher.stop();
                 await outboxReconciler.stop();
+                await smsDispatchWorker.stop();
                 await outboxProducer.close();
                 await prisma.$disconnect();
                 await disconnectRedis();

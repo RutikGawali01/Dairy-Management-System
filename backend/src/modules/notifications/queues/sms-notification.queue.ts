@@ -48,6 +48,14 @@ export interface NotificationQueueProducer {
     data: EnqueueSmsNotificationInput,
     timeoutMs?: number
   ): Promise<CheckJobExistsResult>;
+  enqueueDeadLetter(
+    data: SmsJobData,
+    timeoutMs?: number
+  ): Promise<EnqueueSmsNotificationResult>;
+  enqueueReconciliation(
+    data: SmsJobData,
+    timeoutMs?: number
+  ): Promise<EnqueueSmsNotificationResult>;
   close(): Promise<void>;
 }
 
@@ -76,6 +84,14 @@ export function buildSmsCorrelationId(notificationId: string): string {
     });
   }
   return `corr-${trimmed}`;
+}
+
+export function buildDeadLetterJobId(notificationId: string): string {
+  return `dlq-sms-${notificationId.trim()}`;
+}
+
+export function buildReconciliationJobId(notificationId: string): string {
+  return `reconcile-sms-${notificationId.trim()}`;
 }
 
 export function parseRedisConnectionOptions(
@@ -248,6 +264,82 @@ export class BullMqSmsNotificationProducer implements NotificationQueueProducer 
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  private async enqueueSecondary(
+    queue: Queue<SmsJobData>,
+    jobName: string,
+    jobId: string,
+    data: SmsJobData,
+    timeoutMs = 5000
+  ): Promise<EnqueueSmsNotificationResult> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const existing = await Promise.race([
+        queue.getJob(jobId),
+        new Promise<undefined>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis getJob timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
+          timer.unref();
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+
+      if (existing) {
+        return {
+          jobId,
+          correlationId: data.correlationId,
+          deduplicated: true,
+        };
+      }
+
+      const added = await Promise.race([
+        queue.add(jobName, data, { jobId }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Redis queue.add timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          );
+          timer.unref();
+        }),
+      ]);
+
+      return {
+        jobId: String(added.id ?? jobId),
+        correlationId: data.correlationId,
+        deduplicated: false,
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async enqueueDeadLetter(
+    data: SmsJobData,
+    timeoutMs = 5000
+  ): Promise<EnqueueSmsNotificationResult> {
+    return this.enqueueSecondary(
+      this.getDeadLetterQueue(),
+      SMS_JOB_NAMES.DEAD_LETTER,
+      buildDeadLetterJobId(data.notificationId),
+      data,
+      timeoutMs
+    );
+  }
+
+  async enqueueReconciliation(
+    data: SmsJobData,
+    timeoutMs = 5000
+  ): Promise<EnqueueSmsNotificationResult> {
+    return this.enqueueSecondary(
+      this.getReconciliationQueue(),
+      SMS_JOB_NAMES.RECONCILE_SMS,
+      buildReconciliationJobId(data.notificationId),
+      data,
+      timeoutMs
+    );
   }
 
   async close(): Promise<void> {
