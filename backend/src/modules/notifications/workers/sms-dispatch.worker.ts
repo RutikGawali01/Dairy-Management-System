@@ -1,4 +1,4 @@
-import { UnrecoverableError, Worker, type Job } from "bullmq";
+import { DelayedError, UnrecoverableError, Worker, type Job } from "bullmq";
 import {
   NotificationAttemptStatus,
   NotificationEventType,
@@ -8,6 +8,11 @@ import {
 } from "@prisma/client";
 import logger from "../../../config/logger.js";
 import { getIstStartOfDay } from "../../rateChart/utils/dateUtils.js";
+import { assertValidNotificationTransition } from "../constants/notification-lifecycle.js";
+import {
+  computeNextIstQuotaWindow,
+  computeRetryDelayMs,
+} from "../utils/sms-retry.strategy.js";
 import {
   SMS_QUEUE_NAMES,
   loadSmsQueueConfig,
@@ -109,6 +114,17 @@ export type DispatchOutcome =
   | "RETRY_SCHEDULED"
   | "RECONCILE_REQUIRED";
 
+export interface GatewayAdminAlert {
+  alertType: "GATEWAY_PAUSED";
+  adminId: string;
+  gatewayDeviceId: string;
+  externalDeviceId: string;
+  reason: string;
+  message: string;
+  notificationId: string;
+  timestamp: string;
+}
+
 export interface ProcessSmsJobResult {
   outcome: DispatchOutcome;
   notificationId: string;
@@ -167,6 +183,7 @@ export class SmsDispatchWorkerService {
   private readonly smsConfig: SmsConfig;
   private readonly workerConfig: SmsWorkerConfig;
   private readonly quotaChecker?: SmsQuotaChecker;
+  private readonly onAdminAlert?: (alert: GatewayAdminAlert) => void | Promise<void>;
   private worker: Worker<SmsJobData, ProcessSmsJobResult> | null = null;
 
   constructor(params: {
@@ -176,12 +193,14 @@ export class SmsDispatchWorkerService {
     smsConfig?: SmsConfig;
     workerConfig?: SmsWorkerConfig;
     quotaChecker?: SmsQuotaChecker;
+    onAdminAlert?: (alert: GatewayAdminAlert) => void | Promise<void>;
   }) {
     this.prisma = params.prisma;
     this.producer = params.producer;
     this.smsConfig = params.smsConfig ?? loadSmsConfig();
     this.provider = params.provider ?? createSmsProvider(this.smsConfig);
     this.workerConfig = params.workerConfig ?? loadSmsWorkerConfig();
+    this.onAdminAlert = params.onAdminAlert;
     this.quotaChecker =
       params.quotaChecker ??
       new DatabaseSmsDailyQuotaChecker(
@@ -197,7 +216,7 @@ export class SmsDispatchWorkerService {
 
     this.worker = new Worker<SmsJobData, ProcessSmsJobResult>(
       SMS_QUEUE_NAMES.DISPATCH,
-      async (job) => this.processJob(job),
+      async (job, token) => this.processJob(job, token),
       {
         connection: parseWorkerRedisConnectionOptions(this.workerConfig.redisUrl),
         concurrency: this.workerConfig.concurrency,
@@ -228,7 +247,10 @@ export class SmsDispatchWorkerService {
     }
   }
 
-  async processJob(job: Job<SmsJobData>): Promise<ProcessSmsJobResult> {
+  async processJob(
+    job: Job<SmsJobData>,
+    token?: string
+  ): Promise<ProcessSmsJobResult> {
     const data = job.data;
     if (
       !data ||
@@ -251,6 +273,7 @@ export class SmsDispatchWorkerService {
       | { action: "RECONCILE" }
       | { action: "DLQ"; code: string; message: string }
       | { action: "RETRY"; code: string; message: string; attemptNumber: number }
+      | { action: "DEFER"; code: string; message: string; nextRetryAt: Date }
       | { action: "DEVICE_BUSY"; gatewayDeviceId: string }
       | {
           action: "DISPATCH";
@@ -432,40 +455,35 @@ export class SmsDispatchWorkerService {
       });
 
       if (!this.smsConfig.enabled || !activeDevice) {
-        const nextAttempt = notif.attemptCount + 1;
+        assertValidNotificationTransition(
+          notif.status,
+          NotificationStatus.RETRY_SCHEDULED
+        );
         const msg = !this.smsConfig.enabled
           ? "SMS gateway is disabled (SMS_ENABLED=false)"
           : "No active SmsGatewayDevice configured for tenant";
-
-        await tx.notificationAttempt.create({
-          data: {
-            adminId,
-            notificationId,
-            attemptNumber: nextAttempt,
-            gatewayDeviceId: activeDevice?.id ?? null,
-            status: NotificationAttemptStatus.FAILED,
-            errorCode: "GATEWAY_UNAVAILABLE",
-            errorMessage: msg,
-            startedAt: now,
-            completedAt: now,
-            durationMs: 0,
-          },
+        const delayMs = computeRetryDelayMs({
+          attemptNumber: Math.max(1, notif.attemptCount + 1),
+          baseDelayMs: 60_000,
         });
+        const nextRetryAt = new Date(now.getTime() + delayMs);
 
+        // Do NOT consume Notification.attemptCount when no submission was attempted
         await tx.notification.update({
           where: { id: notificationId },
           data: {
-            attemptCount: nextAttempt,
+            status: NotificationStatus.RETRY_SCHEDULED,
+            nextRetryAt,
             lastErrorCode: "GATEWAY_UNAVAILABLE",
             lastErrorMessage: msg,
           },
         });
 
         return {
-          action: "RETRY",
+          action: "DEFER" as const,
           code: "GATEWAY_UNAVAILABLE",
           message: msg,
-          attemptNumber: nextAttempt,
+          nextRetryAt,
         };
       }
 
@@ -507,43 +525,38 @@ export class SmsDispatchWorkerService {
           requiredSegments: seg.segmentCount,
         });
         if (!quota.allowed) {
-          const nextAttempt = notif.attemptCount + 1;
+          assertValidNotificationTransition(
+            notif.status,
+            NotificationStatus.RETRY_SCHEDULED
+          );
           const msg = quota.reason || "Daily SMS quota exceeded";
+          const nextRetryAt = computeNextIstQuotaWindow(now);
 
-          await tx.notificationAttempt.create({
-            data: {
-              adminId,
-              notificationId,
-              attemptNumber: nextAttempt,
-              gatewayDeviceId: activeDevice.id,
-              status: NotificationAttemptStatus.FAILED,
-              errorCode: "QUOTA_EXCEEDED",
-              errorMessage: msg,
-              startedAt: now,
-              completedAt: now,
-              durationMs: 0,
-            },
-          });
-
+          // Defer to next IST quota window WITHOUT consuming Notification.attemptCount
           await tx.notification.update({
             where: { id: notificationId },
             data: {
-              attemptCount: nextAttempt,
+              status: NotificationStatus.RETRY_SCHEDULED,
+              nextRetryAt,
               lastErrorCode: "QUOTA_EXCEEDED",
               lastErrorMessage: msg,
             },
           });
 
           return {
-            action: "RETRY",
+            action: "DEFER" as const,
             code: "QUOTA_EXCEEDED",
             message: msg,
-            attemptNumber: nextAttempt,
+            nextRetryAt,
           };
         }
       }
 
       // 8. Atomically claim notification and create STARTED attempt
+      assertValidNotificationTransition(
+        notif.status,
+        NotificationStatus.PROCESSING
+      );
       const attemptNumber = notif.attemptCount + 1;
       await tx.notification.update({
         where: { id: notificationId },
@@ -608,6 +621,18 @@ export class SmsDispatchWorkerService {
         correlationId,
       });
       throw new UnrecoverableError(claimResult.message);
+    }
+
+    if (claimResult.action === "DEFER") {
+      if (token && typeof job.moveToDelayed === "function") {
+        await job.moveToDelayed(claimResult.nextRetryAt.getTime(), token);
+        throw new DelayedError(claimResult.message);
+      }
+      throw new SmsError(
+        claimResult.code === "QUOTA_EXCEEDED" ? 429 : 503,
+        claimResult.message,
+        { category: "GATEWAY_UNAVAILABLE" }
+      );
     }
 
     if (claimResult.action === "RETRY") {
@@ -771,6 +796,73 @@ export class SmsDispatchWorkerService {
         };
       }
 
+      if (
+        errorCode === "AUTHENTICATION_FAILED" ||
+        errorCode === "SIM_UNAVAILABLE"
+      ) {
+        const queueCfg = loadSmsQueueConfig();
+        const pauseDelayMs = computeRetryDelayMs({
+          attemptNumber: Math.max(1, claimResult.attemptNumber),
+          baseDelayMs: queueCfg.dispatchBackoffDelayMs,
+        });
+        const nextRetryAt = new Date(completedAt.getTime() + pauseDelayMs);
+
+        await this.prisma.$transaction(async (tx) => {
+          // Pause ONLY this gateway device; unrelated devices stay active
+          await tx.smsGatewayDevice.update({
+            where: { id: claimResult.gatewayDeviceId },
+            data: { isActive: false },
+          });
+
+          // Do not consume submission attempt when gateway auth/SIM prevented submission
+          await tx.notification.update({
+            where: { id: notificationId },
+            data: {
+              status: NotificationStatus.RETRY_SCHEDULED,
+              attemptCount: Math.max(0, claimResult.attemptNumber - 1),
+              lastErrorCode: errorCode,
+              lastErrorMessage: errorMessage,
+              nextRetryAt,
+            },
+          });
+
+          await tx.notificationAttempt.update({
+            where: { id: claimResult.attemptId },
+            data: {
+              status: NotificationAttemptStatus.FAILED,
+              errorCode,
+              errorMessage,
+              completedAt,
+              durationMs,
+            },
+          });
+        });
+
+        const alertPayload: GatewayAdminAlert = {
+          alertType: "GATEWAY_PAUSED",
+          adminId,
+          gatewayDeviceId: claimResult.gatewayDeviceId,
+          externalDeviceId: claimResult.externalDeviceId,
+          reason: errorCode,
+          message: errorMessage,
+          notificationId,
+          timestamp: completedAt.toISOString(),
+        };
+        logger.error("ADMIN_ALERT: Gateway device paused", alertPayload);
+        await this.onAdminAlert?.(alertPayload);
+
+        if (token && typeof job.moveToDelayed === "function") {
+          await job.moveToDelayed(nextRetryAt.getTime(), token);
+          throw new DelayedError(errorMessage);
+        }
+
+        return {
+          outcome: "RETRY_SCHEDULED",
+          notificationId,
+          attemptNumber: Math.max(0, claimResult.attemptNumber - 1),
+        };
+      }
+
       const exhausted = claimResult.attemptNumber >= claimResult.maxAttempts;
       if (classification === "PERMANENT" || exhausted) {
         await this.prisma.$transaction(async (tx) => {
@@ -805,11 +897,14 @@ export class SmsDispatchWorkerService {
         throw new UnrecoverableError(errorMessage);
       }
 
-      // Confirmed RETRYABLE with remaining attempts
+      // Confirmed RETRYABLE with remaining attempts (exponential backoff + jitter + Retry-After)
       const queueCfg = loadSmsQueueConfig();
-      const backoffMs =
-        queueCfg.dispatchBackoffDelayMs *
-        Math.pow(2, Math.max(0, claimResult.attemptNumber - 1));
+      const backoffMs = computeRetryDelayMs({
+        attemptNumber: claimResult.attemptNumber,
+        baseDelayMs: queueCfg.dispatchBackoffDelayMs,
+        retryAfterMs:
+          typeof err?.retryAfterMs === "number" ? err.retryAfterMs : undefined,
+      });
 
       await this.prisma.$transaction(async (tx) => {
         await tx.notification.update({

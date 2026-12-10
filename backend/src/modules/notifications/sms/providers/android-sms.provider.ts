@@ -133,7 +133,43 @@ export class AndroidSmsProvider implements SmsProvider {
     }
   }
 
-  private mapHttpError(status: number, bodyText: string, parsed?: any): SmsError {
+  private parseRetryAfterMs(headerValue?: string | null): number | undefined {
+    if (!headerValue) return undefined;
+    const trimmed = headerValue.trim();
+    if (!trimmed) return undefined;
+
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.round(seconds * 1000);
+    }
+
+    const parsedDate = Date.parse(trimmed);
+    if (Number.isFinite(parsedDate)) {
+      const diff = parsedDate - Date.now();
+      return diff > 0 ? diff : undefined;
+    }
+
+    return undefined;
+  }
+
+  private isSimUnavailableMessage(text: string): boolean {
+    const lower = text.toLowerCase();
+    return (
+      lower.includes("no sim") ||
+      lower.includes("sim unavailable") ||
+      lower.includes("sim card unavailable") ||
+      lower.includes("sim missing") ||
+      lower.includes("sim absent") ||
+      lower.includes("sim not ready")
+    );
+  }
+
+  private mapHttpError(
+    status: number,
+    bodyText: string,
+    parsed?: any,
+    retryAfterHeader?: string | null
+  ): SmsError {
     const detail =
       (typeof parsed?.message === "string" && parsed.message) ||
       (typeof parsed?.error === "string" && parsed.error) ||
@@ -150,8 +186,17 @@ export class AndroidSmsProvider implements SmsProvider {
     }
 
     if (status === 429) {
+      const retryAfterMs = this.parseRetryAfterMs(retryAfterHeader);
       return new SmsError(429, "SMS gateway rate limit exceeded", {
         category: "RATE_LIMITED",
+        providerCode,
+        retryAfterMs,
+      });
+    }
+
+    if (this.isSimUnavailableMessage(detail)) {
+      return new SmsError(503, `Android SIM card unavailable: ${detail}`, {
+        category: "SIM_UNAVAILABLE",
         providerCode,
       });
     }
@@ -234,7 +279,8 @@ export class AndroidSmsProvider implements SmsProvider {
     }
 
     if (!response.ok) {
-      throw this.mapHttpError(response.status, rawText, parsed);
+      const retryAfter = response.headers?.get?.("retry-after");
+      throw this.mapHttpError(response.status, rawText, parsed, retryAfter);
     }
 
     if (!parsed || typeof parsed.id !== "string" || !parsed.id.trim()) {
@@ -301,7 +347,8 @@ export class AndroidSmsProvider implements SmsProvider {
     }
 
     if (!response.ok) {
-      throw this.mapHttpError(response.status, rawText, parsed);
+      const retryAfter = response.headers?.get?.("retry-after");
+      throw this.mapHttpError(response.status, rawText, parsed, retryAfter);
     }
 
     if (!parsed || typeof parsed !== "object") {

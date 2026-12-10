@@ -340,7 +340,8 @@ test("Quota & Attempt Limit: DatabaseSmsDailyQuotaChecker enforces SMS_DAILY_SEG
       where: { id: notification.id },
     });
     assert.equal(afterQuota.lastErrorCode, "QUOTA_EXCEEDED");
-    assert.equal(afterQuota.attemptCount, 1);
+    assert.equal(afterQuota.status, NotificationStatus.RETRY_SCHEDULED);
+    assert.equal(afterQuota.attemptCount, 0);
   } finally {
     await producer.close();
     await prisma.notificationAttempt.deleteMany({ where: { adminId: admin.id } });

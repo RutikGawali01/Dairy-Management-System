@@ -24,6 +24,7 @@ export function classifySmsError(
     case "GATEWAY_UNAVAILABLE":
     case "DEVICE_OFFLINE":
     case "RATE_LIMITED":
+    case "SIM_UNAVAILABLE":
       return { classification: "RETRYABLE", retryable: true };
 
     case "PROVIDER_ERROR":
@@ -40,6 +41,7 @@ export class SmsError extends ApiError {
   readonly retryable: boolean;
   readonly providerCode?: string;
   readonly providerMessageId?: string;
+  readonly retryAfterMs?: number;
 
   constructor(
     statusCode: number,
@@ -48,6 +50,7 @@ export class SmsError extends ApiError {
       category: SmsErrorCategory;
       providerCode?: string;
       providerMessageId?: string;
+      retryAfterMs?: number;
       errors?: unknown[];
     }
   ) {
@@ -66,6 +69,7 @@ export class SmsError extends ApiError {
     this.retryable = retryable;
     this.providerCode = options.providerCode;
     this.providerMessageId = options.providerMessageId;
+    this.retryAfterMs = options.retryAfterMs;
   }
 
   toFailureInfo(): SmsFailureInfo {
@@ -77,6 +81,7 @@ export class SmsError extends ApiError {
       statusCode: this.statusCode,
       providerCode: this.providerCode,
       providerMessageId: this.providerMessageId,
+      retryAfterMs: this.retryAfterMs,
     };
   }
 }

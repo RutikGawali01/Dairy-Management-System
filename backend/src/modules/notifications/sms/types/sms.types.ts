@@ -16,6 +16,7 @@ export type SmsErrorCategory =
   | "INVALID_PHONE_NUMBER"
   | "INVALID_MESSAGE"
   | "AUTHENTICATION_FAILED"
+  | "SIM_UNAVAILABLE"
   | "GATEWAY_UNAVAILABLE"
   | "DEVICE_OFFLINE"
   | "REQUEST_TIMEOUT"
@@ -111,6 +112,7 @@ export interface SmsFailureInfo {
   statusCode: number;
   providerCode?: string;
   providerMessageId?: string;
+  retryAfterMs?: number;
 }
 
 /**
